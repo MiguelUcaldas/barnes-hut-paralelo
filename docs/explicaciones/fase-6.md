@@ -160,6 +160,13 @@ Desglose con N = 200.000, dos cúmulos, recorrido warp: construcción 3,05 ms (2
 
 El error de energía en estas corridas de 100 pasos, calculado con el árbol, va de 1,1e-6 (uniforme, warp) a 4,4e-4 (dos cúmulos con 200.000, hilo). Todas quedan por debajo de 1e-3, y en cada caso `warp` conserva mejor la energía que `hilo` porque sus fuerzas son más precisas.
 
+### Visualización (sección 9 del notebook)
+
+- `resultados/cuda_warps_morton.png`: 8 warps de 32 partículas en el orden del archivo y en orden de Morton. En orden de Morton cada warp ocupa una región 2,8 veces más pequeña (distancia promedio al centro del warp de 0,168 contra 0,470). Por eso la votación cuesta poco.
+- `resultados/cuda_choque.gif`: el choque de los dos cúmulos con 20.000 partículas, calculado por el programa CUDA hasta t = 2,4 (2.400 pasos en tramos de 40). Se acercan, chocan cerca de t = 0,6 y quedan como un solo cúmulo.
+- Vista 3D interactiva del momento de máximo acercamiento (solo dentro de Colab).
+- `resultados/cuda_warp_contra_hilo.png`: el tiempo del recorrido con y sin votación, y cuántas veces más lento es sin ella.
+
 ### Qué muestran
 
 - **El recorrido domina**: es entre el 86 % (uniforme, N = 20.000) y el 98 % del tiempo de cada paso. Construir el árbol y ordenar suman menos de 4 ms incluso con 200.000 partículas. Si hubiera que acelerar algo, es el recorrido: por ejemplo, pasarlo a precisión simple, en la que la T4 es unas 32 veces más rápida.

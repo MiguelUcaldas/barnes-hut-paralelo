@@ -35,7 +35,7 @@ comun/        herramientas compartidas en Python
 c_openmp/     versión C + OpenMP
 mpi/          versión MPI
 python_mp/    versión Python + multiprocessing
-cuda/         notebook para Google Colab
+cuda/         versión CUDA y notebook para Google Colab
 scripts/      medición automática
 datos/        archivos de partículas de prueba
 resultados/   mediciones (CSV) y gráficas
@@ -113,6 +113,18 @@ Opciones: `--entrada`, `--pasos`, `--dt`, `--theta`, `--epsilon`, `--particion v
 ```
 
 Opciones: `--entrada`, `--pasos`, `--dt`, `--theta`, `--epsilon`, `--trabajadores N`, `--estrategia compartida|local|copia` (cómo llega el árbol a los procesos), `--reparto estatico|dinamico|costo`, `--tamano-grupo G`, `--cada-energia K`, `--guardar-aceleraciones f`, `--guardar-final f`, `--distribucion nombre`, `--csv f`. En el CSV la versión aparece como `python_<estrategia>_<reparto>`.
+
+### CUDA (`cuda/`, en Google Colab)
+
+Se ejecuta desde el notebook [cuda/barnes_hut.ipynb](cuda/barnes_hut.ipynb), que clona el repositorio, compila, verifica, mide y corre `compute-sanitizer`. A mano, en una máquina con GPU NVIDIA:
+
+```bash
+make -C cuda                     # bin/barnes_hut (nvcc, -arch=sm_75 para la T4)
+cuda/bin/barnes_hut --entrada datos/uniforme_2000.txt --pasos 100 --recorrido warp
+compute-sanitizer --tool memcheck cuda/bin/barnes_hut --entrada datos/uniforme_2000.txt --pasos 2
+```
+
+Opciones: `--entrada`, `--pasos`, `--dt`, `--theta`, `--epsilon`, `--recorrido warp|hilo` (el warp vota qué nodos abrir, o cada hilo decide solo), `--cada-energia K`, `--guardar-aceleraciones f`, `--guardar-final f`, `--distribucion nombre`, `--csv f`. Los tiempos se miden con `cudaEvent`. En el CSV la versión aparece como `cuda_<recorrido>` y la columna `trabajadores` lleva los hilos por bloque.
 
 ## Resultados
 

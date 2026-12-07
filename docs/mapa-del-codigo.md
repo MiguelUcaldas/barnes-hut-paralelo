@@ -196,3 +196,65 @@ Dónde está cada concepto, para encontrarlo rápido durante la demostración. S
 | Escritura en el orden del archivo (`MPI_Gatherv`) | `mpi/entrada_salida.c` | `reunir_en_raiz`, `escribir_*_globales` |
 | Tiempos del proceso más lento y desbalance | `mpi/medicion.c` | `reunir_tiempos` |
 | Partículas por proceso y tamaño del árbol esencial | `mpi/barnes_hut.c` | `imprimir_reparto` |
+
+## CUDA (`cuda/`)
+
+### Lo que se puede pedir modificar en vivo
+
+| Concepto | Archivo | Función / constante |
+|---|---|---|
+| **Criterio de apertura θ** | `cuda/fuerzas.cu` | `celda_suficientemente_lejana` |
+| **Asignación de partículas a hilos y warps** | `cuda/fuerzas.cu` | `particula_de_hilo` |
+| **Votación del warp o recorrido por hilo** | `cuda/fuerzas.cu` | `recorrer_arbol` (`__any_sync`) y `--recorrido` |
+| Hilos por bloque (todos los kernels) | `cuda/comun.cuh` | `HILOS_POR_BLOQUE` |
+| Recorrido por defecto | `cuda/configuracion.cu` | `config.recorrido` en `leer_configuracion` |
+| Arquitectura de la GPU | `cuda/Makefile` | `ARQUITECTURA` |
+
+### Fases del paso (las que se miden con `cudaEvent`)
+
+| Concepto | Archivo | Función |
+|---|---|---|
+| Paso leapfrog completo | `cuda/barnes_hut.cu` | `avanzar_un_paso`, `integrar` |
+| Kernels de integración | `cuda/barnes_hut.cu` | `media_patada`, `deriva` |
+| Cubo raíz → orden → árbol → recorrido (con tiempos) | `cuda/barnes_hut.cu` | `recalcular_aceleraciones` |
+| Cronómetro con eventos de CUDA | `cuda/medicion.cu` | `Cronometro`, `iniciar`, `detener` |
+| Tiempos por fase, resumen y CSV | `cuda/medicion.cu` | `imprimir_paso`, `imprimir_resumen`, `agregar_fila_csv` |
+
+### Ordenamiento por Morton
+
+| Concepto | Archivo | Función |
+|---|---|---|
+| Cubo raíz (reducción con thrust) | `cuda/morton.cu` | `calcular_cubo_raiz`, `CajaDeUnPunto`, `UnirCajas` |
+| Códigos Morton (un hilo por partícula) | `cuda/morton.cu` | `calcular_codigos`, `rebanada`, `intercalar_bits` |
+| Ordenar (radix sort de thrust) | `cuda/morton.cu` | `ordenar_por_morton` (`thrust::sort_by_key`) |
+| Reacomodar las partículas | `cuda/morton.cu` | `reordenar` |
+| Bits por eje | `cuda/morton.cuh` | `BITS_POR_EJE` |
+
+### Árbol aplanado
+
+| Concepto | Archivo | Función |
+|---|---|---|
+| Nodo (con el enlace `siguiente`) y árbol | `cuda/arbol.cuh` | `Nodo`, `Arbol` |
+| Construcción nivel por nivel (un kernel por nivel) | `cuda/arbol.cu` | `construir_arbol`, `dividir_nivel` |
+| Reserva de 8 hijos (`atomicAdd`) | `cuda/arbol.cu` | `dividir_nivel` |
+| Dónde termina cada hijo (búsqueda binaria) | `cuda/arbol.cu` | `fin_del_octante`, `octante_en_nivel` |
+| Masa y centro de masa (de abajo hacia arriba) | `cuda/arbol.cu` | `calcular_masas_del_nivel` |
+| Ampliar el arreglo si faltan nodos | `cuda/arbol.cu` | `falto_espacio` en `construir_arbol` |
+
+### Fuerzas y energía
+
+| Concepto | Archivo | Función |
+|---|---|---|
+| Recorrido sin recursión ni pila | `cuda/fuerzas.cu` | `recorrer_arbol` |
+| Interacción gravitacional con suavizado ε | `cuda/fuerzas.cu` | `sumar_atraccion` |
+| Interacciones por partícula (`atomicAdd`) | `cuda/fuerzas.cu` | `interacciones_totales`, `calcular_aceleraciones` |
+| Energía total (reducción con thrust) | `cuda/fuerzas.cu` | `energia_total`, `EnergiaDeParticula` |
+
+### Entrada, salida y errores
+
+| Concepto | Archivo | Función |
+|---|---|---|
+| Revisar cada llamada a CUDA y cada kernel | `cuda/comun.cuh` | `REVISAR`, `REVISAR_KERNEL` |
+| Lectura / escritura y copias host ↔ GPU | `cuda/particulas.cu` | `leer_particulas`, `copiar_particulas`, `escribir_*` |
+| Opciones de línea de comandos | `cuda/configuracion.cu` | `leer_configuracion` |
+| Notebook de Colab (verificación, mediciones, compute-sanitizer) | `cuda/barnes_hut.ipynb` | — |

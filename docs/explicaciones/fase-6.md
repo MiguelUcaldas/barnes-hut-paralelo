@@ -130,7 +130,44 @@ El cálculo inicial de fuerzas no se cuenta en los pasos: es también el "calent
 
 ## Resultados (Colab, NVIDIA T4)
 
-*Se completa con las salidas del notebook.*
+Todas las salidas están en el notebook [cuda/barnes_hut.ipynb](../../cuda/barnes_hut.ipynb) y las mediciones en `resultados/mediciones_cuda.csv`. GPU Tesla T4 (40 SM, capacidad 7.5), CUDA 13.0, θ = 0,5, ε = 0,01, Δt = 0,001.
+
+### Corrección (N = 2.000, 100 pasos)
+
+| Distribución | Recorrido | Error de fuerzas (promedio) | Error de energía | Interacciones por partícula |
+|---|---|---|---|---|
+| dos cúmulos | warp | 1,6e-3 | 9,9e-7 | 656 |
+| dos cúmulos | hilo | 4,1e-3 | 2,4e-4 | 400 |
+| concentrada | warp | 1,3e-3 | 1,9e-5 | 872 |
+| concentrada | hilo | 3,6e-3 | 1,2e-4 | 538 |
+| uniforme | warp | 2,4e-3 | 6,3e-6 | 524 |
+| uniforme | hilo | 4,8e-3 | 6,3e-6 | 244 |
+
+Todas pasan los dos criterios: fuerzas por debajo de 1e-2 y energía por debajo de 1e-3. Con θ = 0 el error contra la suma directa es 1,4e-10; no llega a 1e-15 solo porque las aceleraciones se escriben con 10 cifras (`%.10g`).
+
+`compute-sanitizer` (dos cúmulos, N = 2.000, 2 pasos, con los dos recorridos): **0 errores** en `memcheck`, `synccheck` e `initcheck`, y **0 hazards** en `racecheck`.
+
+### Tiempo por paso (ms, 100 pasos)
+
+| N | uniforme warp | uniforme hilo | dos cúmulos warp | dos cúmulos hilo | concentrada warp | concentrada hilo |
+|---|---|---|---|---|---|---|
+| 20.000 | 7,6 | 7,9 | 12,0 | 17,9 | 12,7 | 17,8 |
+| 50.000 | 19,3 | 22,5 | 32,9 | 47,5 | 35,0 | 45,6 |
+| 100.000 | 37,2 | 42,7 | 64,5 | 87,9 | 65,3 | 81,4 |
+| 200.000 | 75,8 | 88,4 | 134,3 | 170,8 | 132,0 | 161,7 |
+
+Desglose con N = 200.000, dos cúmulos, recorrido warp: construcción 3,05 ms (2,3 %), ordenamiento 0,77 ms (0,6 %), **recorrido 130,2 ms (97,0 %)** e integración 0,20 ms (0,2 %). La gráfica está en `resultados/cuda_desglose_por_fase.png`.
+
+El error de energía en estas corridas de 100 pasos, calculado con el árbol, va de 1,1e-6 (uniforme, warp) a 4,4e-4 (dos cúmulos con 200.000, hilo). Todas quedan por debajo de 1e-3, y en cada caso `warp` conserva mejor la energía que `hilo` porque sus fuerzas son más precisas.
+
+### Qué muestran
+
+- **El recorrido domina**: es entre el 86 % (uniforme, N = 20.000) y el 98 % del tiempo de cada paso. Construir el árbol y ordenar suman menos de 4 ms incluso con 200.000 partículas. Si hubiera que acelerar algo, es el recorrido: por ejemplo, pasarlo a precisión simple, en la que la T4 es unas 32 veces más rápida.
+- **La votación por warp siempre gana**: el recorrido `hilo` tarda entre 1,05 y 1,55 veces lo que tarda `warp`. Y eso a pesar de que `warp` hace entre 1,6 y 2,2 veces más interacciones por partícula: lo que se ahorra en divergencia vale más que el trabajo de más. Además, las fuerzas salen unas 2,5 veces más precisas.
+- **La votación gana más donde hay más divergencia**: en las distribuciones con cúmulos la ventaja es de 1,23 a 1,55 veces y en la uniforme de 1,05 a 1,18. Con cúmulos, partículas vecinas en el orden de Morton pueden estar en zonas de densidad muy distinta, y sin votar sus caminos por el árbol se separan más.
+- **Las distribuciones con cúmulos cuestan cerca del doble** que la uniforme con el mismo N: las partículas están más juntas, hay que abrir más celdas cercanas y cada partícula hace más interacciones (unas 2.400 contra 1.360 con N = 200.000).
+- **Escala casi lineal con N**: de 20.000 a 200.000 partículas (10 veces más) el tiempo crece entre 10 y 11 veces, lo que se espera de un algoritmo O(N log N) con la GPU ya ocupada desde N = 20.000.
+- **El ordenamiento no crece de forma regular** (0,32 ms con 20.000 y 0,18 ms con 50.000): por debajo de 1 ms pesan más los costos fijos, como los lanzamientos y la memoria temporal de thrust, que el número de partículas.
 
 ## Decisiones de diseño
 

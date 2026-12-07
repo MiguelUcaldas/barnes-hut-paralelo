@@ -30,6 +30,12 @@ Dónde está cada concepto, para encontrarlo rápido durante la demostración. S
 | Error relativo de energía | `comun/verificar.py` | `verificar_energia` |
 | Tolerancias de aprobación | `comun/verificar.py` | `TOLERANCIA_FUERZAS`, `TOLERANCIA_ENERGIA` |
 | Generar todos los archivos de datos | `scripts/generar_datos.sh` | — |
+| Batería de mediciones de CPU (escalado y comparaciones) | `scripts/medir.sh` | `escalado`, `comparaciones`, `opciones_mpirun` |
+| Cuántos pasos, repeticiones, N y trabajadores se miden | `scripts/medir.sh` | variables `PASOS`, `REPETICIONES`, `N`, `N_PYTHON`, `TRABAJADORES` |
+| Mediana de las repeticiones | `comun/graficas.py` | `leer_medianas` |
+| Aceleración, eficiencia y Karp-Flatt | `comun/graficas.py` | `aceleracion`, `karp_flatt`, `tablas_escalado` |
+| Gráficas de escalado y desglose por fase en CPU | `comun/graficas.py` | `grafica_escalado`, `grafica_desglose` |
+| Qué versión de cada programa entra en el escalado | `comun/graficas.py` | `VERSIONES` |
 
 ## C con OpenMP (`c_openmp/`)
 

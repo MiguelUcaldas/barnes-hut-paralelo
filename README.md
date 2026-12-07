@@ -126,6 +126,16 @@ compute-sanitizer --tool memcheck cuda/bin/barnes_hut --entrada datos/uniforme_2
 
 Opciones: `--entrada`, `--pasos`, `--dt`, `--theta`, `--epsilon`, `--recorrido warp|hilo` (el warp vota qué nodos abrir, o cada hilo decide solo), `--cada-energia K`, `--guardar-aceleraciones f`, `--guardar-final f`, `--distribucion nombre`, `--csv f`. Los tiempos se miden con `cudaEvent`. En el CSV la versión aparece como `cuda_<recorrido>` y la columna `trabajadores` lleva los hilos por bloque.
 
+## Medir el escalado (en el equipo de la demostración)
+
+```bash
+bash scripts/medir.sh                     # OpenMP, MPI y Python con 1, 2, 4, 6, 8, 12 y 16 (≈ 1 h)
+bash scripts/medir.sh comparaciones       # repartos, particiones y estrategias con 6 y 12
+.venv/bin/python comun/graficas.py        # gráficas y tablas en resultados/
+```
+
+Las filas van a `resultados/mediciones_cpu.csv`; cada configuración se repite 3 veces y se usa la mediana. Se cambia con variables de entorno, por ejemplo `PASOS=2 REPETICIONES=1 N=20000 N_PYTHON=20000 TRABAJADORES="1 2" CSV=/tmp/prueba.csv bash scripts/medir.sh` para una prueba rápida. Los detalles están en [docs/explicaciones/fase-7.md](docs/explicaciones/fase-7.md).
+
 ## Resultados
 
 Cada versión imprime al terminar la verificación (error de fuerzas contra la suma directa y conservación de la energía) y los tiempos por fase. También agrega una fila a `resultados/mediciones.csv` con estas columnas:

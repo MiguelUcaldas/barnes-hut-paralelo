@@ -138,7 +138,30 @@ La primera versión del criterio usaba `fmax` para la distancia a la caja. Con 1
 - **Casos límite**: con 4 partículas y 6 procesos, varios procesos quedan sin partículas y todo sigue funcionando. Las partículas repetidas y todas en un punto también funcionan.
 - **`make sanitizado`** (UBSan) con 4 y 16 procesos y las tres particiones: sin avisos.
 
-**AddressSanitizer no se pudo usar.** En este sistema, cualquier programa MPI compilado con `-fsanitize=address` falla dentro de `MPI_Init`, incluso uno vacío, así que es una incompatibilidad entre AddressSanitizer y OpenMPI 5. Para revisar la memoria en MPI haría falta valgrind (`sudo apt install valgrind`).
+**AddressSanitizer no se pudo usar.** En este sistema, cualquier programa MPI compilado con `-fsanitize=address` falla dentro de `MPI_Init`, incluso uno vacío, así que es una incompatibilidad entre AddressSanitizer y OpenMPI 5. Por eso la memoria se revisó con valgrind.
+
+### Revisión de memoria con valgrind
+
+Se compiló con `-O0 -g` y se corrió cada proceso bajo `valgrind --tool=memcheck --leak-check=full --track-origins=yes` con el archivo de supresiones de OpenMPI (`/usr/share/openmpi/openmpi-valgrind.supp`):
+
+```bash
+mpirun -np 4 valgrind --leak-check=full --track-origins=yes \
+    --suppressions=/usr/share/openmpi/openmpi-valgrind.supp --log-file=vg_%p.log \
+    ./barnes_hut --entrada datos/dos_cumulos_2000.txt --pasos 3
+```
+
+Casos: las tres particiones (`costo` con 4 procesos sobre `dos_cumulos`, `volumen` con 4 sobre `concentrada`, `cantidad` con 3 sobre `uniforme`), con escritura de aceleraciones y estado final, y 4 partículas repetidas en 6 procesos (procesos sin partículas).
+
+**Se encontró un error real y se corrigió.** En `reunir_tiempos` (`medicion.c`), `MPI_Reduce` deja el resultado solo en el proceso 0, y los demás procesos calculaban el desbalance con variables sin inicializar ("Conditional jump or move depends on uninitialised value"). El valor se descartaba, así que no cambiaba ningún resultado, pero leer memoria sin inicializar es comportamiento indefinido. Ahora esas variables empiezan en 0.
+
+**Después de la corrección, valgrind no reporta nada que venga de nuestro código:**
+
+- Ningún acceso inválido (`Invalid read` / `Invalid write`) en ningún proceso.
+- Ningún uso de memoria sin inicializar que pase por nuestras funciones.
+- Quedan 41–42 avisos por proceso, todos dentro de OpenMPI:
+  - memoria que `MPI_Init` reserva y nunca libera, unos 27 KB por proceso;
+  - un `writev` con bytes sin inicializar en un hilo interno de PMIx, la capa que conecta los procesos con `mpirun`.
+- Un programa MPI vacío (solo `MPI_Init`, un `MPI_Allreduce` y `MPI_Finalize`) da **exactamente los mismos 41–42 avisos y los mismos ~27 KB**. Es la línea base de OpenMPI, no de la simulación.
 
 ### Escalado (N = 200.000, partición por costo, ms por paso, una corrida de 3 pasos)
 
@@ -244,3 +267,6 @@ Ojo con la bisección: el envío actual supone que cada proceso recibe un tramo 
 
 12. **¿Por qué con 16 procesos va más lento que con 12?**
     Hay 12 hilos de hardware. Con 16 procesos, el sistema operativo los turna. Un proceso que pierde su turno retrasa a todos, porque los demás lo esperan en la siguiente colectiva. El desbalance sube a 1,20.
+
+13. **¿Qué error encontró valgrind y por qué no cambiaba los resultados?**
+    En `reunir_tiempos`, después de `MPI_Reduce`, los procesos distintos del 0 calculaban el desbalance con variables que `MPI_Reduce` nunca llenó, porque el resultado solo llega a la raíz. Solo el proceso 0 usaba el valor, así que nada impreso cambiaba. Igual era comportamiento indefinido, y se corrigió iniciando las variables en 0. Es un error típico de MPI: suponer que una operación de reducción deja el resultado en todos los procesos, cuando eso solo lo hace `MPI_Allreduce`.

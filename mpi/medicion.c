@@ -25,10 +25,13 @@ TiemposPorFase reunir_tiempos(TiemposPorFase propios, double calculo_de_fuerzas)
 {
     double fases[6] = {propios.ordenamiento, propios.construccion, propios.esencial,
                        propios.fuerzas, propios.integracion, propios.total};
-    double maximos[6];
+    /* MPI_Reduce escribe el resultado solo en el proceso 0; en los demás estas
+     * variables quedan como estaban. Se inician en 0 para que ningún proceso
+     * calcule con memoria sin inicializar (valgrind lo detectó). */
+    double maximos[6] = {0.0};
     MPI_Reduce(fases, maximos, 6, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
 
-    double calculo_maximo, calculo_sumado;
+    double calculo_maximo = 0.0, calculo_sumado = 0.0;
     MPI_Reduce(&calculo_de_fuerzas, &calculo_maximo, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
     MPI_Reduce(&calculo_de_fuerzas, &calculo_sumado, 1, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
 

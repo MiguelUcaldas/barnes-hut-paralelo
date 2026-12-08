@@ -196,3 +196,49 @@ Dónde está cada concepto, para encontrarlo rápido durante la demostración. S
 | Escritura en el orden del archivo (`MPI_Gatherv`) | `mpi/entrada_salida.c` | `reunir_en_raiz`, `escribir_*_globales` |
 | Tiempos del proceso más lento y desbalance | `mpi/medicion.c` | `reunir_tiempos` |
 | Partículas por proceso y tamaño del árbol esencial | `mpi/barnes_hut.c` | `imprimir_reparto` |
+
+## CUDA (`cuda/barnes_hut_colab.ipynb`)
+
+Todo está en el notebook. Las celdas `%%writefile` escriben `ajustes.cuh` y `barnes_hut.cu`, que se compilan dentro de Colab.
+
+### Lo que se puede pedir modificar en vivo (celda 4: `ajustes.cuh`)
+
+| Concepto | Dónde |
+|---|---|
+| **Criterio de apertura θ** | `celda_suficientemente_lejana` |
+| **Asignación de partículas a warps** | `particula_del_hilo` |
+| Votación en el warp (`__all_sync`) | `#define VOTAR_EN_WARP` |
+| N, pasos, θ, ε, Δt, distribución, semilla, hilos por bloque | celda 2: parámetros |
+
+### Código CUDA (celda 5: `barnes_hut.cu`)
+
+| Concepto | Función |
+|---|---|
+| Partículas y árbol en la GPU | `Particulas`, `Arbol` |
+| Revisar errores de CUDA | `REVISAR` |
+| Cubo raíz (`thrust::transform_reduce`) | `ordenar_por_morton`, `CajaDeUnaParticula`, `UnirCajas` |
+| Códigos Morton | `calcular_codigos`, `rebanada`, `intercalar_bits` |
+| Radix sort (`thrust::sort_by_key`) y reacomodo | `ordenar_por_morton`, `reacomodar` |
+| Construcción nivel por nivel | `construir_arbol`, `marcar_inicios`, `crear_nodos`, `asignar_particulas`, `actualizar_division` |
+| Masas y centros de masa (sumas acumuladas en double) | `preparar_sumas`, `calcular_masas` |
+| Enlaces para recorrer sin recursión | `enlazar_siguientes` |
+| Ampliar el arreglo de nodos | `asegurar_capacidad` |
+| Recorrido sin pila, un hilo por partícula | `recorrer_arbol` |
+| Interacción con suavizado (`rsqrtf`) | `sumar_atraccion` |
+| Eficiencia de warps (`__shfl_xor_sync`) | final de `recorrer_arbol` |
+| Energía (suma en double) | `energia_total` |
+| Patada y deriva | `media_patada`, `deriva` |
+| Tiempos por fase con `cudaEvent` | `avanzar_un_paso`, `recalcular_aceleraciones` |
+| Fila del CSV común | `agregar_fila_csv` |
+
+### Celdas de Python del notebook
+
+| Concepto | Celda |
+|---|---|
+| Generador de partículas (copia de `comun/generar_particulas.py`) y comprobación con md5 | 3 |
+| Compilación (`nvcc -O3 -arch=sm_75 -lineinfo`) | 6 |
+| Suma directa y energía exacta (copia de `comun/referencia_directa.py`) | 8 |
+| `compute-sanitizer` memcheck y racecheck | 9 |
+| Mediciones (mediana de 3 corridas) | 10 |
+| Tabla y gráficas | 11 |
+| Resumen para pegar | 12 |

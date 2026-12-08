@@ -105,6 +105,12 @@ mpirun --oversubscribe -np 16 mpi/bin/barnes_hut --entrada ...        # más de 
 
 Opciones: `--entrada`, `--pasos`, `--dt`, `--theta`, `--epsilon`, `--particion volumen|cantidad|costo`, `--cada-energia K`, `--guardar-aceleraciones f`, `--guardar-final f`, `--distribucion nombre`, `--csv f`. El número de procesos lo da `mpirun -np`. En el CSV la versión aparece como `mpi_<particion>`; `t_construccion` incluye el árbol esencial y `t_ordenamiento` incluye el reparto de partículas entre procesos.
 
+### CUDA (`cuda/`, en Google Colab)
+
+El notebook `cuda/barnes_hut_colab.ipynb` es autocontenido: no clona el repositorio. Se sube a Colab, se elige *Entorno de ejecución → Cambiar tipo de entorno de ejecución → T4 GPU* y *Ejecutar todas*. Genera las partículas (misma lógica y semilla que `comun/generar_particulas.py`), escribe el código CUDA con `%%writefile`, compila con `nvcc -O3 -arch=sm_75`, verifica contra la suma directa, corre `compute-sanitizer`, mide N = 20.000 a 200.000 y grafica.
+
+Los parámetros están en la celda 2. El criterio de apertura, la asignación de partículas a warps y la votación en el warp están en la celda 4 (`ajustes.cuh`), separados para modificarlos en vivo. En el CSV la versión aparece como `cuda` y `trabajadores` es el número de multiprocesadores de la GPU.
+
 ### Python con multiprocessing (`python_mp/`)
 
 ```bash

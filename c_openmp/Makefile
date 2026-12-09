@@ -5,8 +5,8 @@ CC = gcc
 CFLAGS = -O2 -std=gnu17 -fopenmp -Wall -Wextra -Wpedantic
 LDLIBS = -lm
 
-FUENTES = barnes_hut.c configuracion.c particulas.c morton.c arbol.c fuerzas.c medicion.c
-CABECERAS = configuracion.h particulas.h morton.h arbol.h fuerzas.h medicion.h memoria.h
+FUENTES = barnes_hut.c configuracion.c particulas.c morton.c arbol.c fuerzas.c medicion.c trayectoria.c
+CABECERAS = configuracion.h particulas.h morton.h arbol.h fuerzas.h medicion.h memoria.h trayectoria.h
 
 bin/barnes_hut: $(FUENTES) $(CABECERAS) Makefile
 	mkdir -p bin

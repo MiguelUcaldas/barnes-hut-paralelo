@@ -91,7 +91,16 @@ c_openmp/bin/barnes_hut --entrada datos/uniforme_2000.txt --pasos 100 --hilos 6 
 c_openmp/bin/barnes_hut --ayuda
 ```
 
-Opciones: `--entrada`, `--pasos`, `--dt`, `--theta`, `--epsilon`, `--hilos N`, `--reparto estatico|dinamico|costo`, `--cada-energia K`, `--guardar-aceleraciones f`, `--guardar-final f`, `--distribucion nombre`, `--csv f`. Con `--hilos 1` es la versión secuencial de referencia. En el CSV la versión aparece como `c_openmp_<reparto>`.
+Opciones: `--entrada`, `--pasos`, `--dt`, `--theta`, `--epsilon`, `--hilos N`, `--reparto estatico|dinamico|costo`, `--cada-energia K`, `--guardar-aceleraciones f`, `--guardar-final f`, `--guardar-trayectoria f`, `--cada-cuadro K`, `--distribucion nombre`, `--csv f`. Con `--hilos 1` es la versión secuencial de referencia. En el CSV la versión aparece como `c_openmp_<reparto>`.
+
+**Animación.** `--guardar-trayectoria` escribe las posiciones (binario, formato en `c_openmp/trayectoria.h`) del estado inicial y luego cada `--cada-cuadro` pasos. Escribirlas no entra en los tiempos medidos. `comun/visualizar.py` las anima:
+
+```bash
+c_openmp/bin/barnes_hut --entrada datos/dos_cumulos_2000.txt --pasos 400 --dt 0.005 \
+    --guardar-trayectoria resultados/salidas/choque.bht --cada-cuadro 5
+python comun/visualizar.py resultados/salidas/choque.bht                                    # ventana 3D
+python comun/visualizar.py resultados/salidas/choque.bht --proyeccion xy --salida choque.gif  # GIF (o .mp4 con ffmpeg)
+```
 
 ### MPI (`mpi/`)
 

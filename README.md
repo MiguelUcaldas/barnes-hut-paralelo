@@ -102,6 +102,8 @@ python comun/visualizar.py resultados/salidas/choque.bht                        
 python comun/visualizar.py resultados/salidas/choque.bht --proyeccion xy --salida choque.gif  # GIF (o .mp4 con ffmpeg)
 ```
 
+El programa en C se ejecuta en WSL; el visualizador necesita `numpy` y `matplotlib` (`requirements.txt`) y puede correr donde estén instalados. En Windows se usa `python`; en WSL, dentro de un entorno virtual (`python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`). El archivo de trayectoria sirve en ambos lados porque está en la misma carpeta. La ventana interactiva en WSL requiere WSLg; un GIF funciona siempre.
+
 ### MPI (`mpi/`)
 
 ```bash

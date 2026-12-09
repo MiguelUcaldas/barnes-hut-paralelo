@@ -64,6 +64,7 @@ Dónde está cada concepto, para encontrarlo rápido durante la demostración. S
 | Ordenar y reacomodar las partículas | `c_openmp/morton.c` | `ordenar_por_morton` |
 | Mover las partículas a su nuevo lugar | `c_openmp/particulas.c` | `reordenar_particulas` |
 | Bits por eje | `c_openmp/morton.h` | `BITS_POR_EJE` |
+| Código fino (cúmulos muy pequeños: niveles 21 a 41) | `c_openmp/morton.h`, `c_openmp/morton.c` | `NIVELES_MAXIMOS`, `octante_en_nivel`, `rebanadas` |
 
 ### Árbol
 

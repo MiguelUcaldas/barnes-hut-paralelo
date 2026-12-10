@@ -10,8 +10,8 @@
 /* Las partículas están ordenadas por Morton, así que las de cualquier celda
  * ocupan un rango contiguo del arreglo: primera_particula ..
  * primera_particula + num_particulas - 1. Una hoja tiene 0 o 1 partículas
- * (más solo si tienen el mismo código Morton, es decir, si están a menos de
- * 2^-21 del lado del cubo raíz). */
+ * (más solo si tienen los dos códigos Morton iguales, es decir, si están a
+ * menos de 2^-42 del lado del cubo raíz: en la práctica, posiciones iguales). */
 typedef struct {
     Vector3 centro;            /* centro geométrico del cubo */
     double mitad_lado;
@@ -47,7 +47,7 @@ typedef struct {
 
 Arbol crear_arbol(int num_particulas);
 void construir_arbol(Arbol *arbol, const Particulas *particulas, const uint64_t *codigos,
-                     Vector3 centro, double mitad_lado);
+                     const uint64_t *codigos_finos, Vector3 centro, double mitad_lado);
 void liberar_arbol(Arbol *arbol);
 
 #endif

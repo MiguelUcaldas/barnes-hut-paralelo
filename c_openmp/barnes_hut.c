@@ -65,7 +65,7 @@ static void recalcular_aceleraciones(Simulacion *sim, const Configuracion *confi
     tiempos->ordenamiento += segundos_actuales() - marca;
 
     marca = segundos_actuales();
-    construir_arbol(&sim->arbol, &sim->particulas, sim->orden.codigos, centro, mitad_lado);
+    construir_arbol(&sim->arbol, &sim->particulas, sim->orden.codigos, sim->orden.codigos_finos, centro, mitad_lado);
     tiempos->construccion += segundos_actuales() - marca;
 
     marca = segundos_actuales();

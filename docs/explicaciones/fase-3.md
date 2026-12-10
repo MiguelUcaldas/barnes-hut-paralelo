@@ -69,7 +69,7 @@ Un hilo empieza en la raíz (`omp single`) y los demás toman las tareas a medid
 
 **Por qué no hay carreras en la construcción.** Cada subárbol escribe únicamente en sus propios nodos y lee únicamente su rango de partículas. Dos tareas nunca escriben el mismo nodo. Lo único compartido es el contador de nodos.
 
-**El contador de nodos** (`reservar_hijos`). Dos hilos no pueden recibir los mismos 8 lugares. La primera versión hacía un `atomic capture` sobre `num_nodos` en cada subdivisión y la construcción **no escalaba**: 21 ms con 1 hilo y 16 ms con 12. Todos los hilos competían por la misma variable, y su línea de caché viajaba de núcleo en núcleo en cada una de las ~90.000 subdivisiones. Ahora cada hilo toma del contador un **bloque de 4.096 nodos** con un solo `atomic` y reparte de ahí sin sincronizar. Resultado: de 22 ms con 1 hilo a 8 ms con 8 hilos. La estructura `BloqueDeNodos` mide 64 bytes (una línea de caché) para que los bloques de dos hilos no compartan línea (**false sharing**).
+**El contador de nodos** (`reservar_hijos`). Dos hilos no pueden recibir los mismos 8 lugares. La primera versión hacía un `atomic capture` sobre `num_nodos` en cada subdivisión y la construcción **no escalaba**: 21 ms con 1 hilo y 16 ms con 12. Todos los hilos competían por la misma variable, y su línea de caché viajaba de núcleo en núcleo en cada una de las ~90.000 subdivisiones. Ahora cada hilo toma del contador un **bloque de 4.096 nodos** dentro de una sección `critical` y reparte de ahí sin sincronizar. Resultado: de 22 ms con 1 hilo a 8 ms con 8 hilos. La estructura `BloqueDeNodos` mide 64 bytes (una línea de caché) para que los bloques de dos hilos no compartan línea (**false sharing**).
 
 El costo es que al final de cada bloque quedan nodos sin usar (a lo sumo 4.096 por hilo); por eso el programa informa `nodos_en_uso`.
 
@@ -194,7 +194,7 @@ Durante las fuerzas, las 12 barras (o las que se pidan con `--hilos`) en 100 %. 
    El nodo sumaría las masas de sus hijos antes de que las tareas de los hijos terminen: leería masas en 0 o a medio calcular. Es una condición de carrera. El resultado cambiaría de una corrida a otra y las fuerzas serían incorrectas.
 
 3. **¿Por qué la primera versión de la construcción no escalaba y cómo se arregló?**
-   Cada subdivisión hacía un `atomic` sobre el mismo contador. El `atomic` es correcto, pero todos los hilos pelean por la misma línea de caché y se serializan. Se arregló reservando bloques de 4.096 nodos por hilo: un `atomic` por bloque en lugar de uno por subdivisión.
+   Cada subdivisión hacía un `atomic` sobre el mismo contador. El `atomic` es correcto, pero todos los hilos pelean por la misma línea de caché y se serializan. Se arregló reservando bloques de 4.096 nodos por hilo: se sincroniza una vez por bloque en lugar de una vez por subdivisión. Hoy esa sincronización es una sección `critical`.
 
 4. **¿Qué es false sharing y dónde se evitó?**
    Dos hilos escriben variables distintas que están en la misma línea de caché (64 bytes). El hardware trata la línea como compartida y la pasa de un núcleo a otro en cada escritura. Se evitó haciendo que `BloqueDeNodos` mida 64 bytes.

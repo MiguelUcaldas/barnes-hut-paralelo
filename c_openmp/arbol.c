@@ -46,12 +46,13 @@ static void iniciar_nodo(Nodo *nodo, Vector3 centro, double mitad_lado)
 
 /* Reserva 8 nodos seguidos para los hijos.
  *
- * Varios hilos construyen a la vez y no pueden recibir el mismo lugar. Si
- * cada reserva fuera un incremento atómico del contador global, todos los
- * hilos pelearían por esa variable (su línea de caché viajaría de núcleo en
- * núcleo en cada subdivisión) y la construcción no escalaría. Por eso cada
- * hilo toma del contador un bloque de NODOS_POR_BLOQUE nodos con una sola
- * operación atómica y reparte de ahí sin sincronizar: su bloque es solo suyo.
+ * Varios hilos construyen a la vez y no pueden recibir el mismo lugar, así
+ * que el contador global num_nodos se lee y se aumenta dentro de una sección
+ * crítica: solo un hilo a la vez puede entrar. Si cada reserva de 8 hijos
+ * pasara por ahí, los hilos harían fila en cada subdivisión y la construcción
+ * no escalaría. Por eso cada hilo toma del contador un bloque de
+ * NODOS_POR_BLOQUE nodos de una sola vez y reparte de ahí sin sincronizar:
+ * su bloque es solo suyo.
  *
  * Las tareas de OpenMP son "tied": entre leer omp_get_thread_num() y usar el
  * bloque no hay ningún punto donde el hilo pueda cambiar de tarea.
@@ -63,7 +64,7 @@ static int reservar_hijos(Arbol *arbol)
     BloqueDeNodos *bloque = &arbol->bloques[omp_get_thread_num()];
     if (bloque->siguiente == bloque->fin) {
         int inicio;
-        #pragma omp atomic capture
+        #pragma omp critical
         {
             inicio = arbol->num_nodos;
             arbol->num_nodos += NODOS_POR_BLOQUE;
@@ -111,26 +112,19 @@ static void sumar_masas_de_hijos(Nodo *nodo, const Nodo *nodos)
     }
 }
 
-/* Los tres bits del código que dicen en qué hijo de un nodo de este nivel
- * cae la partícula. La raíz (nivel 0) usa los tres bits más altos. */
-static int octante_en_nivel(uint64_t codigo, int nivel)
-{
-    return (int)((codigo >> (3 * (BITS_POR_EJE - 1 - nivel))) & 7);
-}
-
 /* Arma el subárbol del nodo con las partículas [primera, primera + cantidad).
  * Como están ordenadas por código, las del hijo 0 van primero, luego las del
  * hijo 1, etc.: basta recorrer el rango para cortarlo en 8 pedazos.
  * Cada subárbol escribe solo en sus propios nodos, así que dos tareas nunca
  * escriben en el mismo lugar; lo único compartido es el contador de nodos. */
 static void construir_nodo(Arbol *arbol, const Particulas *particulas, const uint64_t *codigos,
-                           int indice, int primera, int cantidad, int nivel)
+                           const uint64_t *codigos_finos, int indice, int primera, int cantidad, int nivel)
 {
     Nodo *nodo = &arbol->nodos[indice];
     nodo->primera_particula = primera;
     nodo->num_particulas = cantidad;
 
-    if (cantidad <= 1 || nivel == BITS_POR_EJE) {
+    if (cantidad <= 1 || nivel == NIVELES_MAXIMOS) {
         calcular_masa_de_hoja(nodo, particulas);
         return;
     }
@@ -145,7 +139,7 @@ static void construir_nodo(Arbol *arbol, const Particulas *particulas, const uin
     int fin = primera + cantidad;
     for (int k = 0; k < 8; k++) {
         int desde = siguiente;
-        while (siguiente < fin && octante_en_nivel(codigos[siguiente], nivel) == k) {
+        while (siguiente < fin && octante_en_nivel(codigos[siguiente], codigos_finos[siguiente], nivel) == k) {
             siguiente++;
         }
         Vector3 centro_hijo = {
@@ -158,9 +152,9 @@ static void construir_nodo(Arbol *arbol, const Particulas *particulas, const uin
         int cantidad_hijo = siguiente - desde;
         if (cantidad_hijo > UMBRAL_TAREA) {
             #pragma omp task
-            construir_nodo(arbol, particulas, codigos, primer_hijo + k, desde, cantidad_hijo, nivel + 1);
+            construir_nodo(arbol, particulas, codigos, codigos_finos, primer_hijo + k, desde, cantidad_hijo, nivel + 1);
         } else {
-            construir_nodo(arbol, particulas, codigos, primer_hijo + k, desde, cantidad_hijo, nivel + 1);
+            construir_nodo(arbol, particulas, codigos, codigos_finos, primer_hijo + k, desde, cantidad_hijo, nivel + 1);
         }
     }
     /* La masa del nodo necesita la de sus 8 hijos: hay que esperar a que
@@ -170,7 +164,7 @@ static void construir_nodo(Arbol *arbol, const Particulas *particulas, const uin
 }
 
 void construir_arbol(Arbol *arbol, const Particulas *particulas, const uint64_t *codigos,
-                     Vector3 centro, double mitad_lado)
+                     const uint64_t *codigos_finos, Vector3 centro, double mitad_lado)
 {
     while (1) {
         arbol->num_nodos = 1;
@@ -184,7 +178,7 @@ void construir_arbol(Arbol *arbol, const Particulas *particulas, const uint64_t 
          * más tareas, y las toma el hilo que esté libre: así se balancea. */
         #pragma omp parallel
         #pragma omp single
-        construir_nodo(arbol, particulas, codigos, 0, 0, particulas->cantidad, 0);
+        construir_nodo(arbol, particulas, codigos, codigos_finos, 0, 0, particulas->cantidad, 0);
 
         if (arbol->num_nodos <= arbol->capacidad) {
             arbol->nodos_en_uso = arbol->num_nodos;

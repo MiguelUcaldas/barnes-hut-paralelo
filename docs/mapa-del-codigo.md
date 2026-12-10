@@ -64,6 +64,7 @@ Dónde está cada concepto, para encontrarlo rápido durante la demostración. S
 | Ordenar y reacomodar las partículas | `c_openmp/morton.c` | `ordenar_por_morton` |
 | Mover las partículas a su nuevo lugar | `c_openmp/particulas.c` | `reordenar_particulas` |
 | Bits por eje | `c_openmp/morton.h` | `BITS_POR_EJE` |
+| Código fino (cúmulos muy pequeños: niveles 21 a 41) | `c_openmp/morton.h`, `c_openmp/morton.c` | `NIVELES_MAXIMOS`, `octante_en_nivel`, `rebanadas` |
 
 ### Árbol
 
@@ -71,8 +72,8 @@ Dónde está cada concepto, para encontrarlo rápido durante la demostración. S
 |---|---|---|
 | Estructura del nodo y del árbol | `c_openmp/arbol.h` | `Nodo`, `Arbol`, `BloqueDeNodos` |
 | Construcción paralela (tareas) | `c_openmp/arbol.c` | `construir_arbol`, `construir_nodo` |
-| Hijo en el que cae un código en cada nivel | `c_openmp/arbol.c` | `octante_en_nivel` |
-| Reserva de nodos por bloques de cada hilo (atómica) | `c_openmp/arbol.c` | `reservar_hijos`, `NODOS_POR_BLOQUE` |
+| Hijo en el que cae un código en cada nivel | `c_openmp/morton.h` | `octante_en_nivel` |
+| Reserva de nodos por bloques de cada hilo (sección crítica) | `c_openmp/arbol.c` | `reservar_hijos`, `NODOS_POR_BLOQUE` |
 | Masa y centro de masa | `c_openmp/arbol.c` | `calcular_masa_de_hoja`, `sumar_masas_de_hijos` |
 | Ampliar el arreglo si faltan nodos | `c_openmp/arbol.c` | final de `construir_arbol` |
 

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Simulación de N cuerpos con Barnes-Hut en paralelo</title>
+<style>
+@page { size: Letter; margin: 17mm 18mm 17mm; @bottom-center { content: counter(page); font: 9pt Calibri, sans-serif; color: #52514e; } }
+body { font: 10pt/1.36 Calibri, "Segoe UI", sans-serif; color: #111; margin: 0; }
+h1 { font-size: 17pt; margin: 0 0 2pt; line-height: 1.15; }
+.autores { color: #52514e; margin: 0 0 8pt; }
+h2 { font-size: 12.5pt; margin: 11pt 0 3pt; border-bottom: .6pt solid #c3c2b7; padding-bottom: 1pt; break-after: avoid; }
+h3 { font-size: 10.5pt; margin: 7pt 0 1pt; break-after: avoid; }
+p { margin: 0 0 5pt; text-align: justify; hyphens: auto; }
+ul { margin: 0 0 5pt; padding-left: 14pt; } li { margin-bottom: 2pt; }
+table { border-collapse: collapse; width: 100%; font-size: 9pt; margin: 2pt 0 7pt; break-inside: avoid; font-variant-numeric: tabular-nums; }
+th, td { padding: 1.8pt 5pt; border-bottom: .4pt solid #d8d7d0; text-align: right; }
+th { border-bottom: .8pt solid #52514e; font-weight: 600; vertical-align: bottom; }
+th.i, td.i { text-align: left; }
+caption, figcaption { font-size: 9pt; color: #333; text-align: left; margin: 0 0 2pt; caption-side: top; }
+caption b, figcaption b { color: #111; }
+figure { margin: 3pt 0 7pt; break-inside: avoid; } figure img { width: 100%; display: block; }
+code { font: 9pt Consolas, monospace; }
+@page :first { @bottom-center { content: none; } }
+.portada { height: 240mm; break-after: page; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; box-sizing: border-box; padding: 8mm 0 6mm; }
+.portada p { text-align: center; margin: 0 0 3pt; font-size: 13pt; hyphens: none; }
+.portada img { width: 52mm; }
+.portada .u { font-size: 17pt; font-weight: 600; margin-top: 8mm; }
+.portada .titulo { font-size: 25pt; font-weight: 600; line-height: 1.2; margin-bottom: 8pt; }
+.portada table { width: auto; margin: 4pt auto 0; font-size: 13pt; } .portada td { border: 0; padding: 3pt 12pt; }
+</style>
+</head>
+<body>
+<section class="portada">
+<div><img src="logo_ucaldas.svg" alt="Universidad de Caldas"><p class="u">Universidad de Caldas</p></div>
+<div><p class="titulo">Simulación de N cuerpos<br>con Barnes-Hut en paralelo</p><p>OpenMP, MPI, Python multiprocessing y CUDA</p></div>
+<div><p><b>Integrantes</b></p><table>
+<tr><td class="i">Carlos Álape</td><td>39671</td></tr>
+<tr><td class="i">Miguel Rojas</td><td>3976</td></tr>
+<tr><td class="i">Dylber Cabrera</td><td>47878</td></tr>
+</table></div>
+<div><p>Programación Concurrente y Distribuida</p><p>Proyecto final</p><p>Manizales, Caldas</p><p>Diciembre de 2026</p></div>
+</section>
+
+<p>Implementamos Barnes-Hut en C con OpenMP, MPI, Python con <i>multiprocessing</i> y CUDA. Con 200.000 partículas uniformes, el mejor tiempo por paso fue de 386 ms en OpenMP, 666 ms en MPI, 3.961 ms en Python y 9,4 ms en la GPU. Las cuatro versiones pasan la verificación contra la suma directa y la de conservación de la energía. En CPU ninguna llega a acelerar 6 veces, que es el número de núcleos físicos. La fracción secuencial no alcanza a explicarlo: en OpenMP y Python es menor al 3 %. El límite está sobre todo en los recursos que los hilos comparten y, en MPI, además en el costo de intercambiar partes del árbol.</p>
+
+<h2>1. Diseño de cada versión</h2>
+<p>Todas usan el integrador leapfrog, G = 1, θ = 0,5, ε = 0,01 y Δt = 0,001, y repiten en cada paso: mover las partículas, ordenarlas, construir el árbol y calcular las fuerzas. Comparten la idea central: <b>ordenar las partículas por su código de Morton</b>, que intercala los bits de x, y, z. Con ese orden, las partículas de cualquier celda del octree quedan contiguas en el arreglo. Así, construir el árbol se reduce a cortar rangos; las partículas vecinas en memoria también lo son en el espacio, y un tramo del arreglo es una región compacta que sirve como unidad de reparto. Además, el árbol no se modifica mientras se calculan las fuerzas, y cada partícula escribe solo su propia aceleración: esa fase, la más costosa, no necesita candados.</p>
+
+<h3>C con OpenMP</h3>
+<p><b>Construcción paralela.</b> Cada celda con más de 1.024 partículas se construye en una tarea (<code>omp task</code>), y un <code>taskwait</code> espera a los ocho hijos antes de sumar sus masas. Cada tarea escribe en sus propios nodos; lo único compartido es el contador de nodos. Protegerlo con un <code>atomic</code> en cada subdivisión era correcto, pero no escalaba (21 ms con 1 hilo, 16 ms con 12). Ahora cada hilo reserva bloques de 4.096 nodos y la construcción baja de 22 a 8 ms con 8 hilos. Descartamos los candados porque cerca de la raíz todos los hilos compiten por los mismos nodos.</p>
+<p><b>Balance de carga.</b> Una partícula de un cúmulo cuesta más que una aislada. Con la distribución concentrada y 12 hilos, el reparto estático deja al hilo más lento 20 % por encima del promedio. Usamos <code>schedule(dynamic, 64)</code>, que elimina ese desbalance y reduce las fuerzas de 974 a 850 ms.</p>
+
+<h3>MPI</h3>
+<p><b>Particionado.</b> Cada proceso es dueño de un tramo contiguo de la curva de Morton. Los cortes se eligen para igualar las <i>interacciones del paso anterior</i>: cada proceso aporta 256 muestras con <code>MPI_Allgather</code>, todos calculan los mismos cortes y un <code>MPI_Alltoallv</code> envía cada partícula a su dueño. El reparto ingenuo, por volumen, es mucho peor: con la distribución concentrada y 12 procesos, uno recibe el 63 % de las partículas y el paso tarda 9.271 ms, contra 1.444 ms con el reparto por costo.</p>
+<p><b>Árbol esencial.</b> Cada proceso publica la caja de su dominio. Los demás recorren su árbol local contra esa caja y le envían solo lo necesario: las celdas lejanas van resumidas (masa y centro de masa) y las cercanas, abiertas. Con 12 procesos, cada uno tiene en promedio el 28 % de los nodos del árbol. La poda y el cálculo de fuerzas usan la misma función de apertura; por eso ninguna partícula necesita abrir una celda que llegó resumida. Toda la comunicación es colectiva y en el mismo orden, sin <code>Send</code>/<code>Recv</code> cruzados que puedan interbloquearse.</p>
+
+<h3>Python con multiprocessing</h3>
+<p>Un ciclo de Python por partícula sería inviable. Los ciclos recorren niveles del árbol o grupos de 16 partículas, y numpy hace el resto sobre arreglos planos. Medimos las tres formas de llevar el árbol a los procesos (200.000 partículas):</p>
+<table>
+<caption><b>Tabla 1.</b> Costo por paso de entregar el árbol según el número de trabajadores.</caption>
+<tr><th class="i">Estrategia</th><th>1</th><th>6</th><th>12</th><th>Memoria con 12</th></tr>
+<tr><td class="i">Memoria compartida (elegida): construir una vez y copiar</td><td>164 ms</td><td>164 ms</td><td>164 ms</td><td>21 MB</td></tr>
+<tr><td class="i">Reconstrucción local en cada proceso</td><td>130 ms</td><td>190–220 ms</td><td>290–380 ms</td><td>252 MB</td></tr>
+<tr><td class="i">Comunicación explícita (serializar y enviar copias)</td><td>235 ms</td><td>490 ms</td><td>650–725 ms</td><td>252 MB</td></tr>
+</table>
+<p>La memoria compartida es la única cuyo costo no crece con los trabajadores. Estas diferencias pesan poco en el paso completo, dominado por las fuerzas.</p>
+
+<h3>CUDA</h3>
+<p><b>Construcción.</b> Todo el paso ocurre en la GPU. Las partículas se ordenan con el <i>radix sort</i> de Thrust y el árbol se guarda en arreglos planos, nivel por nivel. Una suma prefija (<code>exclusive_scan</code>) le da a cada celda nueva un número distinto, sin que los hilos se sincronicen; <code>atomicAdd</code> solo se usa para contar los hijos de un nodo. Las posiciones y fuerzas van en <code>float</code>, porque la T4 es 32 veces más lenta en <code>double</code>; las masas de los nodos y la energía van en <code>double</code>.</p>
+<p><b>Recorrido sin recursión ni pila.</b> Cada nodo guarda dos enlaces: <code>primer_hijo</code>, para abrirlo, y <code>siguiente</code>, para saltarse su subárbol. <b>Divergencia:</b> cada warp recibe 32 partículas consecutivas en orden de Morton, que recorren casi el mismo árbol. Estimamos la eficiencia del warp como el trabajo útil sobre 32 veces el de su hilo más cargado, y obtuvimos entre 0,83 y 0,94. Con tan poco margen, dejamos que cada hilo decida por sí mismo. La votación con <code>__all_sync</code>, que iguala el camino de los 32 hilos a cambio de más interacciones, queda como opción.</p>
+<p>También desarrollamos una variante en <code>double</code> (rama <code>fase-6-cuda</code>). En ella votar fue entre 1,05 y 1,55 veces más rápido, aunque con 1,6 a 2,2 veces más interacciones. Como tarda entre 76 y 134 ms por paso con 200.000 partículas, entregamos la de <code>float</code>.</p>
+
+<h2>2. Verificación de correctitud</h2>
+<p>Comparamos la aceleración de cada partícula con la suma directa O(N²), con N = 2.000. Exigimos un error relativo promedio menor al 1 % y una variación de la energía menor a 10<sup>−3</sup> en 100 pasos. Todas las versiones cumplen.</p>
+<table>
+<caption><b>Tabla 2.</b> Error de fuerzas con θ = 0,5 (promedio / máximo) y error de energía en 100 pasos. El error de fuerzas de MPI es con 4 procesos.</caption>
+<tr><th class="i" rowspan="2">Versión</th><th colspan="2" style="text-align:center">Error de fuerzas</th><th colspan="3" style="text-align:center">Error de energía</th></tr>
+<tr><th>uniforme</th><th>concentrada</th><th>uniforme</th><th>dos cúmulos</th><th>concentrada</th></tr>
+<tr><td class="i">OpenMP</td><td>0,48 % / 5,2 %</td><td>0,36 % / 5,2 %</td><td>6,3·10⁻⁶</td><td>2,4·10⁻⁴</td><td>1,2·10⁻⁴</td></tr>
+<tr><td class="i">MPI</td><td>0,48 % / 5,4 %</td><td>0,38 % / 5,4 %</td><td>2,9·10⁻⁶</td><td>3,7·10⁻⁴</td><td>1,2·10⁻⁴</td></tr>
+<tr><td class="i">Python</td><td>0,16 % / 5,0 %</td><td>0,08 % / 2,5 %</td><td>5,6·10⁻⁶</td><td>3,2·10⁻⁵</td><td>2,0·10⁻⁵</td></tr>
+<tr><td class="i">CUDA</td><td>0,48 % / 5,2 %</td><td>0,36 % / 5,2 %</td><td>6,4·10⁻⁶</td><td>2,4·10⁻⁴</td><td>1,2·10⁻⁴</td></tr>
+</table>
+<p>Con θ = 0, que equivale a la suma directa, el error baja a 10<sup>−10</sup> en CPU y a 10<sup>−6</sup> en la GPU, lo esperado en <code>float</code>. Python comete menos error porque evalúa la apertura contra la caja de todo el grupo, un criterio más estricto que abre más celdas. En OpenMP las aceleraciones son idénticas byte a byte con 1, 3, 8 y 12 hilos, señal de que no hay condiciones de carrera que alteren el resultado.</p>
+<p>Las herramientas de diagnóstico terminaron sin errores de nuestro código: <code>compute-sanitizer</code> (memcheck y racecheck) en CUDA, los <i>sanitizers</i> de gcc en C y <code>valgrind</code> en MPI. Este último encontró un error real, ya corregido: después de un <code>MPI_Reduce</code>, los procesos distintos del 0 leían variables sin inicializar.</p>
+
+<h2>3. Mediciones</h2>
+<p>CPU: Ryzen 5 5500U, <b>6 núcleos físicos y 12 hilos virtuales</b> (SMT), en WSL2. GPU: Tesla T4 de Colab. Usamos N = 200.000 salvo que se indique otra cosa. Cada dato es la mediana de 3 corridas, de 5 pasos en CPU y 10 en GPU. La aceleración se calcula contra la misma versión con un trabajador.</p>
+<figure><img src="escalado.svg" alt="Aceleración de OpenMP, MPI y Python con 1 a 16 trabajadores">
+<figcaption><b>Figura 1.</b> Aceleración en CPU. El fondo separa los núcleos físicos (hasta 6), los hilos SMT (de 6 a 12) y el uso de más trabajadores que hilos de hardware (más de 12).</figcaption></figure>
+<table>
+<caption><b>Tabla 3.</b> Milisegundos por paso, con la aceleración entre paréntesis. En negrita, el mejor de cada fila.</caption>
+<tr><th class="i">Versión</th><th>1</th><th>2</th><th>4</th><th>6</th><th>8</th><th>12</th><th>16</th></tr>
+<tr><td class="i">OpenMP, uniforme</td><td>2.038</td><td>1.061 (1,92)</td><td>655 (3,11)</td><td>539 (3,78)</td><td>463 (4,40)</td><td><b>386 (5,28)</b></td><td>400 (5,10)</td></tr>
+<tr><td class="i">MPI, uniforme</td><td>2.307</td><td>1.282 (1,80)</td><td>1.006 (2,29)</td><td>833 (2,77)</td><td>730 (3,16)</td><td><b>666 (3,47)</b></td><td>739 (3,12)</td></tr>
+<tr><td class="i">Python, uniforme</td><td>11.747</td><td>6.660 (1,76)</td><td>4.546 (2,58)</td><td>4.206 (2,79)</td><td>4.028 (2,92)</td><td><b>3.961 (2,97)</b></td><td>4.047 (2,90)</td></tr>
+<tr><td class="i">OpenMP, concentrada</td><td>4.167</td><td>2.229 (1,87)</td><td>1.415 (2,94)</td><td>1.174 (3,55)</td><td>998 (4,18)</td><td>937 (4,45)</td><td><b>928 (4,49)</b></td></tr>
+<tr><td class="i">MPI, concentrada</td><td>4.897</td><td>2.905 (1,69)</td><td>1.920 (2,55)</td><td>1.766 (2,77)</td><td>1.543 (3,17)</td><td><b>1.442 (3,40)</b></td><td>1.596 (3,07)</td></tr>
+<tr><td class="i">Python, concentrada</td><td>17.159</td><td>9.965 (1,72)</td><td>7.164 (2,40)</td><td>6.757 (2,54)</td><td><b>6.738 (2,55)</b></td><td>6.928 (2,48)</td><td>7.069 (2,43)</td></tr>
+</table>
+<p>La <b>eficiencia</b> (aceleración / trabajadores) con la distribución uniforme baja de 78 % con 4 hilos a 55 % con 8 y 44 % con 12 en OpenMP; en MPI, de 57 % a 39 % y 29 %; en Python, de 65 % a 36 % y 25 %.</p>
+
+<h2>4. Por qué se aplanan las curvas</h2>
+<p><b>Fracción secuencial: no es la causa principal.</b> En OpenMP con un hilo, ordenar, construir e integrar ocupan el 2 % del paso uniforme. Aun si esas fases fueran totalmente secuenciales, la ley de Amdahl permitiría acelerar 9,8 veces con 12 hilos, y medimos 5,28. En Python son el 1,5 %: el límite sería 10,3 y medimos 2,97. Lo que no escala es la propia fase de fuerzas.</p>
+<p><b>Núcleos físicos frente a hilos virtuales.</b> Hasta 6 hilos, cada uno puede usar su propio núcleo. Desde ahí, dos hilos comparten las unidades de cálculo y las cachés de un mismo núcleo, y el segundo solo aprovecha lo que el primero deja libre. Por eso duplicar de 6 a 12 hilos acelera OpenMP 1,40 veces en la distribución uniforme y 1,25 en la concentrada, en lugar de 2. Al pasar de 4 a 8 se mezclan dos núcleos nuevos con dos hilos SMT: OpenMP mejora 1,4 veces, MPI entre 1,24 y 1,38, y Python apenas entre 1,06 y 1,13.</p>
+<p><b>Ancho de banda de memoria y caché.</b> Con 6 hilos en 6 núcleos, las fuerzas de OpenMP ya aceleran solo 3,9 veces, aunque el desbalance es casi nulo. Los núcleos comparten el último nivel de caché y la memoria, y recorrer un árbol de cientos de miles de nodos produce muchos accesos dispersos. Python es el caso más claro: cada grupo crea matrices de numpy que pueden ocupar varios MB. Con grupos de 64 partículas, que piden más memoria, seis procesos aceleran 1,5 veces; con grupos de 16, 3 veces. También influye que el procesador baja la frecuencia al activar más núcleos. No usamos contadores de hardware, así que no podemos separar cuánto aporta cada factor.</p>
+<p><b>Comunicación en MPI.</b> El árbol esencial se prepara una vez por cada otro proceso, o sea P(P−1) podas por paso. La construcción, que lo incluye, crece de 20 ms con 1 proceso a 134 ms con 12 en la uniforme (20 % del paso), y de 21 a 265 ms en la concentrada (18 %). Además, cada partícula recorre P árboles en lugar de uno. Por eso, con 12 procesos, solo las fuerzas tardan 517 ms, contra 367 de OpenMP.</p>
+<p><b>Más trabajadores que hilos de hardware.</b> Con 16, el sistema operativo debe turnarlos. MPI es el más afectado (+11 % de tiempo frente a 12): si un proceso pierde su turno, los demás lo esperan en la siguiente operación colectiva. OpenMP casi no cambia (entre −1 % y +4 %), porque con el reparto dinámico los otros hilos toman el trabajo del que se quedó sin turno. Python sube 2 %.</p>
+
+<h2>5. Desglose por fase en la GPU</h2>
+<figure><img src="fases_gpu.svg" alt="Tiempo por fase en la GPU para cuatro tamaños y tres distribuciones">
+<figcaption><b>Figura 2.</b> Tiempo por paso en la T4, medido con <code>cudaEvent</code>. Sobre cada barra, el total.</figcaption></figure>
+<table>
+<caption><b>Tabla 4.</b> Milisegundos por fase y por paso en la T4.</caption>
+<tr><th class="i">Distribución</th><th>N</th><th>Ordenamiento</th><th>Construcción</th><th>Recorrido</th><th>Integración</th><th>Total</th><th>% recorrido</th><th>Interacc. / partícula</th></tr>
+<tr><td class="i">Uniforme</td><td>20.000</td><td>0,19</td><td>1,03</td><td>0,57</td><td>0,03</td><td>1,82</td><td>31 %</td><td>445</td></tr>
+<tr><td class="i">Uniforme</td><td>200.000</td><td>0,69</td><td>1,32</td><td>7,23</td><td>0,13</td><td>9,36</td><td>77 %</td><td>678</td></tr>
+<tr><td class="i">Dos cúmulos</td><td>200.000</td><td>0,69</td><td>1,53</td><td>15,49</td><td>0,13</td><td>17,84</td><td>87 %</td><td>1.543</td></tr>
+<tr><td class="i">Concentrada</td><td>200.000</td><td>0,68</td><td>1,51</td><td>15,54</td><td>0,13</td><td>17,90</td><td>87 %</td><td>1.531</td></tr>
+</table>
+<ul>
+<li><b>El recorrido domina con N grande.</b> Con 200.000 partículas ocupa entre el 77 % y el 87 % del paso.</li>
+<li><b>La construcción casi no depende de N</b> (entre 0,9 y 1,5 ms): lanza varios kernels por nivel y la GPU espera entre uno y otro, un costo fijo. Por eso, con 20.000 partículas uniformes es la fase más cara y la GPU se aprovecha menos: con 10 veces más partículas, el paso tarda solo 5 veces más.</li>
+<li><b>Las distribuciones con cúmulos cuestan el doble</b> porque hacen 2,3 veces más interacciones por partícula, no por divergencia: la eficiencia de los warps es incluso mayor (0,94 contra 0,89).</li>
+</ul>
+<p>Frente al mejor tiempo de OpenMP, la GPU es 41 veces más rápida en la distribución uniforme y 52 en la concentrada. No es una comparación con la misma precisión: la GPU usa <code>float</code> y la CPU <code>double</code>.</p>
+
+<h2>6. Historial de git y trabajo futuro</h2>
+<p>El proyecto se desarrolló por fases, cada una con su explicación en <code>docs/explicaciones/</code>: herramientas de verificación (1), versión secuencial (2), OpenMP (3), Python (4), MPI (5), CUDA (6) y mediciones (7). Verificar primero contra la suma directa permitió comprobar cada versión antes de optimizarla. La variante de CUDA en <code>double</code> y sus mediciones están en la rama <code>fase-6-cuda</code>. Repositorio: <code>github.com/MiguelUcaldas/barnes-hut-paralelo</code>.</p>
+<p>Como trabajo futuro, en MPI convendría usar menos procesos con varios hilos cada uno, para intercambiar menos árboles esenciales. En OpenMP, calcular las fuerzas por grupos con instrucciones vectoriales, para hacer menos accesos a memoria por interacción.</p>
+</body>
+</html>

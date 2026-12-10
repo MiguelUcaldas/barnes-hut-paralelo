@@ -120,6 +120,15 @@ Los parámetros están en la celda 2. El criterio de apertura, la asignación de
 
 Opciones: `--entrada`, `--pasos`, `--dt`, `--theta`, `--epsilon`, `--trabajadores N`, `--estrategia compartida|local|copia` (cómo llega el árbol a los procesos), `--reparto estatico|dinamico|costo`, `--tamano-grupo G`, `--cada-energia K`, `--guardar-aceleraciones f`, `--guardar-final f`, `--distribucion nombre`, `--csv f`. En el CSV la versión aparece como `python_<estrategia>_<reparto>`.
 
+## Mediciones y gráficas
+
+```bash
+bash scripts/medir.sh            # c_openmp, mpi y python_mp con 1 a 16 trabajadores; imprime cuánto falta
+.venv/bin/python comun/graficas.py   # resultados/graficas/*.png y resultados/resumen_mediciones.md
+```
+
+Los comandos de la demostración están en [docs/guia-demo.md](docs/guia-demo.md).
+
 ## Resultados
 
 Cada versión imprime al terminar la verificación (error de fuerzas contra la suma directa y conservación de la energía) y los tiempos por fase. También agrega una fila a `resultados/mediciones.csv` con estas columnas:

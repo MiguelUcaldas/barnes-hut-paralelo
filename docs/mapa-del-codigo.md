@@ -242,3 +242,16 @@ Todo está en el notebook. Las celdas `%%writefile` escriben `ajustes.cuh` y `ba
 | Mediciones (mediana de 3 corridas) | 10 |
 | Tabla y gráficas | 11 |
 | Resumen para pegar | 12 |
+
+## Mediciones, gráficas y demostración
+
+| Concepto | Archivo | Función / variable |
+|---|---|---|
+| Medición completa (3 versiones, 1 a 16 trabajadores, 3 repeticiones) | `scripts/medir.sh` | variables `N`, `PASOS`, `REPETICIONES`, `TRABAJADORES`, `DISTRIBUCIONES`, `CSV` |
+| Opciones de `mpirun` según el número de procesos | `scripts/medir.sh` | `opciones_mpirun` |
+| Python con N reducido si un paso pasa de 30 s | `scripts/medir.sh` | `LIMITE_PYTHON_MS`, `N_PYTHON_REDUCIDO` |
+| Error de fuerzas de cada versión (N = 2000) | `scripts/medir.sh` → `resultados/errores_fuerzas.csv` | — |
+| Aceleración y eficiencia frente a trabajadores | `comun/graficas.py` | `graficar_escalado` |
+| Desglose por fase | `comun/graficas.py` | `graficar_fases`, `graficar_cuda` |
+| Tabla: mejor tiempo de cada versión junto a su error | `comun/graficas.py` → `resultados/resumen_mediciones.md` | `tabla_resumen` |
+| Comandos para la demostración | `docs/guia-demo.md` | — |

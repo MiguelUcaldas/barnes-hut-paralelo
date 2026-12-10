@@ -20,6 +20,8 @@ typedef struct {
     int cada_energia;                  /* 0 = solo al inicio y al final */
     const char *guardar_aceleraciones; /* NULL = no guardar */
     const char *guardar_final;         /* NULL = no guardar */
+    const char *guardar_trayectoria;   /* NULL = no guardar; ver trayectoria.h */
+    int cada_cuadro;                   /* cada cuántos pasos se guarda un cuadro */
     const char *csv;
 } Configuracion;
 

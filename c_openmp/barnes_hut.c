@@ -18,6 +18,7 @@
 #include "medicion.h"
 #include "morton.h"
 #include "particulas.h"
+#include "trayectoria.h"
 
 /* Todo lo que se reutiliza de un paso al siguiente. */
 typedef struct {
@@ -124,12 +125,23 @@ int main(int argc, char **argv)
     }
     double energia_inicial = energia_total(&sim.particulas);
 
+    /* Escribir los cuadros queda fuera de avanzar_un_paso: no entra en los
+     * tiempos que se miden. */
+    Trayectoria trayectoria = {0};
+    if (config.guardar_trayectoria != NULL) {
+        trayectoria = abrir_trayectoria(config.guardar_trayectoria, &sim.particulas);
+        escribir_cuadro(&trayectoria, 0, &sim.particulas);
+    }
+
     TiemposPorFase acumulado = {0};
     imprimir_encabezado_pasos();
     for (int paso = 1; paso <= config.pasos; paso++) {
         TiemposPorFase tiempos = avanzar_un_paso(&sim, &config);
         sumar_tiempos(&acumulado, tiempos);
         imprimir_paso(paso, tiempos);
+        if (config.guardar_trayectoria != NULL && paso % config.cada_cuadro == 0) {
+            escribir_cuadro(&trayectoria, paso, &sim.particulas);
+        }
         if (config.cada_energia > 0 && paso % config.cada_energia == 0) {
             imprimir_energia(paso, energia_total(&sim.particulas), energia_inicial);
         }
@@ -142,6 +154,9 @@ int main(int argc, char **argv)
 
     if (config.guardar_final != NULL) {
         escribir_particulas(config.guardar_final, &sim.particulas);
+    }
+    if (config.guardar_trayectoria != NULL) {
+        cerrar_trayectoria(&trayectoria);
     }
     liberar_reparto(&sim.reparto);
     liberar_orden_morton(&sim.orden);

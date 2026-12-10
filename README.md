@@ -91,7 +91,18 @@ c_openmp/bin/barnes_hut --entrada datos/uniforme_2000.txt --pasos 100 --hilos 6 
 c_openmp/bin/barnes_hut --ayuda
 ```
 
-Opciones: `--entrada`, `--pasos`, `--dt`, `--theta`, `--epsilon`, `--hilos N`, `--reparto estatico|dinamico|costo`, `--cada-energia K`, `--guardar-aceleraciones f`, `--guardar-final f`, `--distribucion nombre`, `--csv f`. Con `--hilos 1` es la versión secuencial de referencia. En el CSV la versión aparece como `c_openmp_<reparto>`.
+Opciones: `--entrada`, `--pasos`, `--dt`, `--theta`, `--epsilon`, `--hilos N`, `--reparto estatico|dinamico|costo`, `--cada-energia K`, `--guardar-aceleraciones f`, `--guardar-final f`, `--guardar-trayectoria f`, `--cada-cuadro K`, `--distribucion nombre`, `--csv f`. Con `--hilos 1` es la versión secuencial de referencia. En el CSV la versión aparece como `c_openmp_<reparto>`.
+
+**Animación.** `--guardar-trayectoria` escribe las posiciones (binario, formato en `c_openmp/trayectoria.h`) del estado inicial y luego cada `--cada-cuadro` pasos. Escribirlas no entra en los tiempos medidos. `comun/visualizar.py` las anima:
+
+```bash
+c_openmp/bin/barnes_hut --entrada datos/dos_cumulos_2000.txt --pasos 400 --dt 0.005 \
+    --guardar-trayectoria resultados/salidas/choque.bht --cada-cuadro 5
+python comun/visualizar.py resultados/salidas/choque.bht                                    # ventana 3D
+python comun/visualizar.py resultados/salidas/choque.bht --proyeccion xy --salida choque.gif  # GIF (o .mp4 con ffmpeg)
+```
+
+El programa en C se ejecuta en WSL; el visualizador necesita `numpy` y `matplotlib` (`requirements.txt`) y puede correr donde estén instalados. En Windows se usa `python`; en WSL, dentro de un entorno virtual (`python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`). El archivo de trayectoria sirve en ambos lados porque está en la misma carpeta. La ventana interactiva en WSL requiere WSLg; un GIF funciona siempre.
 
 ### MPI (`mpi/`)
 

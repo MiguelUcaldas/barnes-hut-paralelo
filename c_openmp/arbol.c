@@ -46,12 +46,13 @@ static void iniciar_nodo(Nodo *nodo, Vector3 centro, double mitad_lado)
 
 /* Reserva 8 nodos seguidos para los hijos.
  *
- * Varios hilos construyen a la vez y no pueden recibir el mismo lugar. Si
- * cada reserva fuera un incremento atómico del contador global, todos los
- * hilos pelearían por esa variable (su línea de caché viajaría de núcleo en
- * núcleo en cada subdivisión) y la construcción no escalaría. Por eso cada
- * hilo toma del contador un bloque de NODOS_POR_BLOQUE nodos con una sola
- * operación atómica y reparte de ahí sin sincronizar: su bloque es solo suyo.
+ * Varios hilos construyen a la vez y no pueden recibir el mismo lugar, así
+ * que el contador global num_nodos se lee y se aumenta dentro de una sección
+ * crítica: solo un hilo a la vez puede entrar. Si cada reserva de 8 hijos
+ * pasara por ahí, los hilos harían fila en cada subdivisión y la construcción
+ * no escalaría. Por eso cada hilo toma del contador un bloque de
+ * NODOS_POR_BLOQUE nodos de una sola vez y reparte de ahí sin sincronizar:
+ * su bloque es solo suyo.
  *
  * Las tareas de OpenMP son "tied": entre leer omp_get_thread_num() y usar el
  * bloque no hay ningún punto donde el hilo pueda cambiar de tarea.
@@ -63,7 +64,7 @@ static int reservar_hijos(Arbol *arbol)
     BloqueDeNodos *bloque = &arbol->bloques[omp_get_thread_num()];
     if (bloque->siguiente == bloque->fin) {
         int inicio;
-        #pragma omp atomic capture
+        #pragma omp critical
         {
             inicio = arbol->num_nodos;
             arbol->num_nodos += NODOS_POR_BLOQUE;

@@ -299,7 +299,7 @@ mark{background:color-mix(in srgb,var(--acc2) 45%,transparent);color:inherit;bor
 <tr><td>Mejor speedup</td><td class="n">5,28×</td><td class="n">6,80×</td></tr>
 <tr><td>Error de fuerzas</td><td class="n">0,48 %</td><td class="n">0,48 %</td></tr></tbody></table>
 <div class="dice"><b>Speedup mide cuánto mejora cada máquina contra sí misma;</b> para saber cuál es más rápida hay que comparar tiempos. El i5 escala mejor (12 núcleos contra 6), pero el Ryzen terminó un paso antes.</div>
-<div class="dice"><b>Anécdota:</b> con 1 hilo el i5 salía sospechosamente lento. Hipótesis: el hilo caía en un núcleo de eficiencia. Se repitió la medición fijando el hilo en un núcleo de rendimiento.</div>
+<div class="dice"><b>Ojo con el arranque:</b> con 1 hilo el i5 es más lento que el Ryzen. Nuestra hipótesis es que el sistema puso ese hilo en un núcleo de eficiencia; no pudimos comprobarlo porque WSL2 no deja fijar el núcleo.</div>
 </div></div>
 </section>
 
@@ -307,7 +307,7 @@ mark{background:color-mix(in srgb,var(--acc2) 45%,transparent);color:inherit;bor
 <div class="cab"><div><h2>En la GPU, un hilo por partícula: 9,4 ms por paso con 200 000</h2><p>Google Colab, Tesla T4. Mediana de 3 repeticiones, 10 pasos cada una.</p></div></div>
 <div class="dos"><div class="w" data-w="cuda"></div>
 <div class="lado">
-<div class="dice"><b>Warps de 32:</b> 32 partículas vecinas (orden de Morton) recorren casi el mismo camino del árbol; votan en el warp para abrir o agrupar juntas y evitar divergencia.</div>
+<div class="dice"><b>Warps de 32:</b> 32 hilos con partículas vecinas (orden de Morton) recorren casi el mismo camino del árbol, así que divergen poco. Cada hilo decide por sí mismo si abre o agrupa: la votación en el warp existe en ajustes.cuh pero está apagada (VOTAR_EN_WARP 0).</div>
 <div class="dice"><b>Sin recursión:</b> el recorrido usa enlaces "siguiente" en el árbol, porque la recursión es cara en la GPU.</div>
 <div class="dice"><b>El recorrido es 77–87 % del tiempo;</b> construir el árbol toma 1 a 1,5 ms. Error de energía entre 3·10⁻⁷ y 1,1·10⁻⁴.</div>
 </div></div>

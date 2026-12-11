@@ -104,6 +104,34 @@ mark{background:color-mix(in srgb,var(--acc2) 45%,transparent);color:inherit;bor
 </div>
 </section>
 
+<section class="slide" data-t="Estructura">
+<div class="cab"><div><h2>Estructura del proyecto: cuatro versiones con el mismo esqueleto</h2><p>Cada versión es independiente, pero todas se dividen en las mismas piezas y comparten los datos y la verificación.</p></div></div>
+<div class="dos">
+<div class="lado"><pre class="mono" style="margin:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 18px;font-size:14px;line-height:1.7;overflow-x:auto">barnes-hut-paralelo/
+├── c_openmp/    C con OpenMP: hilos, memoria compartida
+├── mpi/         C con MPI: procesos, zonas y árbol esencial
+├── python_mp/   Python con multiprocessing y numpy
+├── cuda/        notebook de Colab (un solo .ipynb)
+├── comun/       generar partículas, suma directa,
+│                verificar, gráficas, visualizar
+├── datos/       archivos de partículas de prueba
+├── scripts/     medir.sh: todas las mediciones
+├── resultados/  CSV de tiempos y errores, gráficas
+└── docs/        informe, guía de la demo, mapa del código</pre>
+<div class="dice"><b>Flujo:</b> comun/generar_particulas.py crea los datos → cada versión simula → comun/verificar.py compara contra la suma directa → scripts/medir.sh y comun/graficas.py dan los resultados.</div>
+</div>
+<div class="lado">
+<table><thead><tr><th>Pieza</th><th>En C (c_openmp, mpi)</th><th>En Python</th></tr></thead><tbody>
+<tr><td>Partículas</td><td class="mono">particulas.h</td><td class="mono">barnes_hut.py</td></tr>
+<tr><td>Ordenar (Morton)</td><td class="mono">morton.c</td><td class="mono">arbol.py</td></tr>
+<tr><td>Construir el árbol</td><td class="mono">arbol.c</td><td class="mono">arbol.py</td></tr>
+<tr><td>Fuerzas y criterio θ</td><td class="mono">fuerzas.c</td><td class="mono">fuerzas.py</td></tr>
+<tr><td>Repartir el trabajo</td><td class="mono">fuerzas.c · particion.c, esencial.c (MPI)</td><td class="mono">trabajadores.py, memoria_compartida.py</td></tr>
+<tr><td>Paso y programa principal</td><td class="mono">barnes_hut.c</td><td class="mono">barnes_hut.py</td></tr>
+<tr><td>Tiempos y energía</td><td class="mono">medicion.c</td><td class="mono">medicion.py</td></tr></tbody></table>
+</div></div>
+</section>
+
 <section class="slide" data-t="El problema">
 <div class="cab"><div><h2>Sin agrupar, cada paso cuesta N² cálculos</h2><p>Con 200 000 partículas son 40 000 millones de jalones por paso. Barnes-Hut agrupa lo lejano.</p></div></div>
 <div class="dos"><div class="w" data-w="problema"></div>
@@ -141,6 +169,17 @@ mark{background:color-mix(in srgb,var(--acc2) 45%,transparent);color:inherit;bor
 <div class="dice"><b>Empate:</b> si una partícula cae justo en la línea, la regla "mayor o igual" la manda al hijo superior. Cada partícula queda en un solo hijo.</div>
 </div></div></div>
 <div class="v codigo" hidden><p class="explica">El cubo se cuadricula en 2²¹ rebanadas por eje; los bits de x, y, z se intercalan (código de Morton) y cada grupo de 3 bits dice en cuál de los 8 hijos cae la partícula en ese nivel.</p><div class="cols"><div class="cod" data-c="morton_c"></div><div class="cod" data-c="morton_py"></div></div></div>
+</section>
+
+<section class="slide" data-t="Orden de Morton">
+<div class="cab"><div><h2>Orden de Morton: una curva en Z que deja seguidas a las partículas cercanas</h2><p>Se intercalan los bits de x e y (en 3D también z). El número que sale ordena el espacio; en 2D, cada par de bits elige 1 de 4 cuadrantes.</p></div><div class="vistas"><button class="on" data-v="idea">Idea</button><button data-v="codigo">Código</button></div></div>
+<div class="v idea"><div class="dos"><div class="w" data-w="morton"></div>
+<div class="lado">
+<div class="dice"><b>Ejemplo:</b> celda x = 2 (10), y = 3 (11). Se intercalan los bits como y₁ x₁ y₀ x₀ = 1 1 1 0 → <b>14</b>.</div>
+<div class="dice"><b>Por qué lo usamos:</b> las partículas de un mismo cubo quedan en un tramo seguido de la lista, así que el árbol se arma cortando tramos, sin buscar.</div>
+<div class="dice"><b>Bonus en paralelo:</b> un bloque de 64 partículas seguidas es una zona compacta, recorre casi los mismos nodos (caché); en CUDA, los 32 hilos de un warp siguen caminos parecidos.</div>
+</div></div></div>
+<div class="v codigo" hidden><p class="explica">Primero se calcula el código de cada partícula (intercalar_bits) y luego se ordenan. C usa un merge sort paralelo con tareas de OpenMP; Python, np.lexsort.</p><div class="cols"><div class="cod" data-c="orden_c"></div><div class="cod" data-c="orden_py"></div></div></div>
 </section>
 
 <section class="slide" data-t="Juntar masas">
@@ -314,17 +353,15 @@ mark{background:color-mix(in srgb,var(--acc2) 45%,transparent);color:inherit;bor
 </section>
 
 <section class="slide" data-t="Cierre">
-<div class="cab"><div><h2>Seis ideas para llevarse</h2></div></div>
-<ol style="font-size:clamp(17px,1.8vw,22px);line-height:1.5;max-width:900px;margin:0;padding-left:1.4em;display:grid;gap:10px">
-<li>Barnes-Hut agrupa lo lejano: un cubo se usa como una partícula si s ÷ d &lt; θ.</li>
-<li>El árbol se parte hasta 1 partícula por cubo y se resume de abajo hacia arriba.</li>
-<li>Foto congelada: todos calculan con las mismas posiciones, barrera, y luego todos se mueven.</li>
-<li>Se reparten partículas, no el árbol; dynamic, 64 evita que los hilos esperen.</li>
-<li>Speedup = T₁ ÷ Tₙ en la misma máquina; lo limitan el hardware y las partes en serie.</li>
-<li>Los resultados son correctos: 0,48 % de error contra la suma directa en las dos máquinas.</li>
-</ol>
-<h3 style="margin-top:12px">Índice</h3>
-<ul class="indice" id="indice"></ul>
+<div style="margin:auto 0;display:grid;gap:22px;max-width:1200px">
+<div><h1 style="font-size:clamp(34px,5vw,66px)">Gracias</h1><h3 style="margin-top:10px;color:var(--mute)">Resumen final</h3></div>
+<div class="cifras" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+<div class="cifra"><div class="big">0,48 %</div><span>error promedio contra la suma directa</span><p style="margin:10px 0 0;font-size:15px"><b style="font-weight:500">Por qué:</b> solo se aproximan los cubos lejanos (s ÷ d &lt; θ = 0,5); lo cercano se calcula exacto. Da igual en los dos equipos porque el cálculo no depende del hardware, solo la velocidad.</p></div>
+<div class="cifra"><div class="big">491 ms</div><span>mejor paso en CPU: OpenMP con 24 hilos (6,8×)</span><p style="margin:10px 0 0;font-size:15px"><b style="font-weight:500">Por qué:</b> todos los hilos leen un solo árbol en memoria compartida, sin mandarse mensajes, y se reparten las partículas con dynamic, 64. No llega más alto por los núcleos de eficiencia, los hilos que comparten núcleo y la memoria.</p></div>
+<div class="cifra"><div class="big">9,4 ms</div><span>por paso en CUDA, 200 000 partículas</span><p style="margin:10px 0 0;font-size:15px"><b style="font-weight:500">Por qué:</b> la GPU usa un hilo por partícula, miles a la vez, y como están en orden de Morton, los 32 hilos de un warp recorren casi el mismo camino del árbol.</p></div>
+</div>
+<p class="nota" style="margin:0">Carlos Álape · Miguel Ángel Rojas · Dylber Cabrera — github.com/MiguelUcaldas/barnes-hut-paralelo</p>
+</div>
 </section>
 
 </main>
@@ -508,6 +545,34 @@ function ir(d){k=Math.max(0,Math.min(pasos.length,k+d));dib()}
 c.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.d)ir(+b.dataset.d);else if(b.hasAttribute('data-reset')){k=0;dib()}else if(b.hasAttribute('data-play')){if(timer){clearInterval(timer);timer=null;b.textContent='Reproducir';return}if(k>=pasos.length)k=0;b.textContent='Pausa';timer=setInterval(()=>{if(k>=pasos.length){clearInterval(timer);timer=null;b.textContent='Reproducir';return}ir(1)},1000)}});
 c.querySelector('[data-th]').addEventListener('input',e=>{theta=+e.target.value;c.querySelector('[data-tv]').textContent=f2(theta);recorrer();dib()});recorrer();dib()};
 
+W.morton=root=>{const G=4,C=80,X0=20,Y0=20,cod=(x,y)=>{let c=0;for(let b=0;b<2;b++){c|=((x>>b)&1)<<(2*b);c|=((y>>b)&1)<<(2*b+1)}return c};
+const celdas=[];for(let y=0;y<G;y++)for(let x=0;x<G;x++)celdas.push({x,y,c:cod(x,y)});celdas.sort((a,b)=>a.c-b.c);
+const COL=['#F0997B','#AFA9EC','#5DCAA5','#EF9F27'],r=rnd(4),pts=[];[[0,0],[0,1],[1,0],[1,1],[3,0],[2,1],[0,3],[1,2],[3,3],[2,2],[3,2],[2,3]].forEach(([x,y],i)=>pts.push({x:(x+.2+r()*.6),y:(y+.2+r()*.6),c:cod(x,y),id:i+1}));
+const ord=pts.slice().sort((a,b)=>a.c-b.c||a.id-b.id);let k=0,timer=null;const caja=document.createElement('div');root.appendChild(caja);
+const c=controles(root,'<button class="btn" data-d="-1">← Anterior</button><button class="btn" data-d="1">Siguiente →</button><button class="btn" data-play>Reproducir</button><span class="nota" data-p></span>');const tt=texto(root);
+const b2=v=>((v>>1)&1)+''+(v&1);
+function dib(){const s=svg(caja,'0 0 680 470'),mk=flechaDefs(s);
+celdas.forEach((q,i)=>{const hecho=i<k;el(s,'rect',{x:X0+q.x*C,y:Y0+q.y*C,width:C,height:C,fill:hecho?COL[q.c>>2]:'none',opacity:hecho?.28:1,stroke:'var(--line)'});el(s,'text',{x:X0+q.x*C+6,y:Y0+q.y*C+16,'font-size':12,fill:'var(--mute)'},q.c)});
+el(s,'rect',{x:X0,y:Y0,width:G*C,height:G*C,fill:'none',stroke:'var(--ink)','stroke-width':1.5});el(s,'line',{x1:X0+2*C,y1:Y0,x2:X0+2*C,y2:Y0+G*C,stroke:'var(--ink)'});el(s,'line',{x1:X0,y1:Y0+2*C,x2:X0+G*C,y2:Y0+2*C,stroke:'var(--ink)'});
+if(k>1){const pts2=celdas.slice(0,k).map(q=>(X0+q.x*C+C/2)+','+(Y0+q.y*C+C/2)).join(' ');el(s,'polyline',{points:pts2,fill:'none',stroke:'var(--acc)','stroke-width':2.5,'stroke-linejoin':'round'})}
+if(k>0){const q=celdas[k-1];el(s,'rect',{x:X0+q.x*C+2,y:Y0+q.y*C+2,width:C-4,height:C-4,fill:'none',stroke:'#D85A30','stroke-width':3,rx:3})}
+pts.forEach(p=>{el(s,'circle',{cx:X0+p.x*C,cy:Y0+p.y*C,r:10,fill:'var(--card)',stroke:'var(--ink)'});el(s,'text',{x:X0+p.x*C,y:Y0+p.y*C+4,'text-anchor':'middle','font-size':11,'font-weight':600,fill:'var(--ink)'},p.id)});
+el(s,'text',{x:X0,y:Y0+G*C+18,'font-size':12,fill:'var(--mute)'},'x →  (y crece hacia abajo)');
+const px=380;el(s,'rect',{x:px,y:20,width:280,height:190,rx:10,fill:'var(--card)',stroke:'var(--line)'});
+if(k>0){const q=celdas[k-1];el(s,'text',{x:px+16,y:48,'font-weight':600,fill:'var(--ink)'},'Celda actual: x = '+q.x+', y = '+q.y);
+el(s,'text',{x:px+16,y:78,'font-family':'JetBrains Mono, monospace','font-size':15,fill:'var(--ink)'},'x en bits: '+b2(q.x)+'   y en bits: '+b2(q.y));
+el(s,'text',{x:px+16,y:110,'font-size':13,fill:'var(--mute)'},'Intercalar: y₁ x₁ y₀ x₀');
+el(s,'text',{x:px+16,y:142,'font-family':'JetBrains Mono, monospace','font-size':20,fill:'var(--acc)','font-weight':600},((q.y>>1)&1)+' '+((q.x>>1)&1)+' '+(q.y&1)+' '+(q.x&1)+'  →  '+q.c);
+el(s,'text',{x:px+16,y:178,'font-size':13,fill:'var(--mute)'},'Primeros 2 bits = cuadrante ('+['arriba izq.','arriba der.','abajo izq.','abajo der.'][q.c>>2]+')')}
+else el(s,'text',{x:px+16,y:110,'font-size':14,fill:'var(--mute)'},'Dale "Siguiente" para recorrer la curva');
+el(s,'text',{x:20,y:384,'font-weight':600,fill:'var(--ink)'},'La lista de partículas, ordenada por su código:');
+const bw=52;ord.forEach((p,i)=>{const vis=celdas.findIndex(q=>q.c===p.c)<k;el(s,'rect',{x:20+i*bw,y:396,width:bw-6,height:40,rx:6,fill:vis?COL[p.c>>2]:'none',opacity:vis?.45:1,stroke:'var(--line)'});
+el(s,'text',{x:20+i*bw+(bw-6)/2,y:421,'text-anchor':'middle','font-size':13,'font-weight':600,fill:vis?'var(--ink)':'var(--mute)'},'P'+p.id)});
+el(s,'text',{x:20,y:458,'font-size':12,fill:'var(--mute)'},'Mismo color = mismo cuadrante = un nodo del árbol = un tramo seguido de la lista');
+c.querySelector('[data-p]').textContent='Celda '+k+' de 16';
+tt.textContent=k===0?'La curva en Z visita las celdas en el orden de su código de Morton.':k<16?'La curva termina un cuadrante completo antes de pasar al siguiente: por eso las partículas de cada cubo quedan seguidas en la lista.':'Listo: el orden en la lista sigue la Z. Cada cuadrante (y cada subcubo) es un tramo continuo.'}
+c.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.d){k=Math.max(0,Math.min(16,k+ +b.dataset.d));dib()}else{if(timer){clearInterval(timer);timer=null;b.textContent='Reproducir';return}if(k>=16)k=0;b.textContent='Pausa';timer=setInterval(()=>{if(k>=16){clearInterval(timer);timer=null;b.textContent='Reproducir';return}k++;dib()},600)}});dib()};
+
 W.pasos=root=>{const s=svg(root,'0 0 680 330'),mk=flechaDefs(s);
 const P=[['1. Ordenar','Morton: cercanas','quedan seguidas','#888780'],['2. Construir árbol','Cortar en 8 y','sumar masas','#7F77DD'],['3. Calcular fuerzas','Cada partícula','recorre el árbol','#D85A30'],['4. Mover','Leapfrog con','la aceleración','#1D9E75']];
 P.forEach((p,i)=>{const x=20+i*165;el(s,'rect',{x,y:30,width:145,height:120,rx:10,fill:p[3],opacity:.16,stroke:p[3]});el(s,'text',{x:x+72,y:62,'text-anchor':'middle','font-weight':600,fill:'var(--ink)'},p[0]);
@@ -606,6 +671,29 @@ const p=texto(root,'nota');p.textContent='Comparación con 200 000 uniforme: CUD
 
 /* código */
 const CODIGO={
+orden_c:{f:'c_openmp/morton.c',l:153,t:`static void ordenar_mezclando(ParticulaConCodigo *datos, ParticulaConCodigo *auxiliar, int cantidad)
+{
+    if (cantidad <= UMBRAL_ORDENAMIENTO_SECUENCIAL) {      // 8192: pequeño → qsort normal
+        qsort(datos, cantidad, sizeof(ParticulaConCodigo), comparar_pares);
+        return;
+    }
+    int mitad = cantidad / 2;
+    ⟦#pragma omp task⟧                                      // mitad izquierda en paralelo
+    ordenar_mezclando(datos, auxiliar, mitad);
+    ⟦#pragma omp task⟧                                      // mitad derecha en paralelo
+    ordenar_mezclando(datos + mitad, auxiliar + mitad, cantidad - mitad);
+    ⟦#pragma omp taskwait⟧                                  // esperar las dos mitades
+    mezclar(datos, mitad, cantidad, auxiliar);            // la mezcla final la hace un hilo
+}`},
+orden_py:{f:'python_mp/barnes_hut.py',l:105,t:`def ordenar_por_morton(self, centro, lado):
+    """Reacomoda las partículas por código Morton: las de cada celda quedan
+    contiguas y los grupos consecutivos quedan cerca en el espacio."""
+    ⟦codigos, codigos_finos = codigos_morton(self.posiciones, centro, lado)⟧
+    ⟦orden = np.lexsort((codigos_finos, codigos))⟧      # ordena por código
+    self.posiciones[:] = self.posiciones[orden]          # reacomoda todas las columnas
+    self.masas[:] = self.masas[orden]
+    self.velocidades = self.velocidades[orden]
+    self.identificadores = self.identificadores[orden]   # el ID real viaja con la partícula`},
 atraccion_c:{f:'c_openmp/fuerzas.c',l:33,t:`static void sumar_atraccion(Vector3 posicion, Vector3 fuente, double masa,
                             double epsilon2, Acumulado *acumulado)
 {
@@ -917,8 +1005,6 @@ deck.addEventListener('scroll',()=>{clearTimeout(deck._t);deck._t=setTimeout(mar
 document.getElementById('ant').onclick=()=>ir(actual()-1);document.getElementById('sig').onclick=()=>ir(actual()+1);
 document.addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea'))return;if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();ir(actual()+1)}if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();ir(actual()-1)}});
 slides.forEach(sl=>{const v=sl.querySelector('.vistas');if(!v)return;v.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;v.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));sl.querySelectorAll('.v').forEach(x=>x.hidden=!x.classList.contains(b.dataset.v))})});
-document.getElementById('indice').innerHTML=slides.map((sl,i)=>'<li><a href="#d'+(i+1)+'" data-i="'+i+'">'+(i+1)+'. '+esc(sl.dataset.t)+'</a></li>').join('');
-document.getElementById('indice').addEventListener('click',e=>{const a=e.target.closest('a');if(a){e.preventDefault();ir(+a.dataset.i)}});
 /* ajustes */
 const panel=document.getElementById('panel'),modo=document.getElementById('modo'),distro=document.getElementById('distro'),ruta=document.getElementById('ruta');
 modo.value=cfg.modo;distro.value=cfg.distro;ruta.value=cfg.ruta;

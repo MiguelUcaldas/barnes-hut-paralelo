@@ -92,11 +92,11 @@ make -C mpi sanitizado            # mpi/bin/barnes_hut_sanitizado (solo UBSan: A
 ```bash
 mpirun -np 6 mpi/bin/barnes_hut --entrada datos/demo.txt --pasos 10 --particion costo
 mpirun --use-hwthread-cpus -np 12 mpi/bin/barnes_hut --entrada datos/demo.txt --pasos 10 --particion volumen
-mpirun --oversubscribe -np 16 mpi/bin/barnes_hut --entrada datos/demo.txt --pasos 10
+mpirun --oversubscribe -np 24 mpi/bin/barnes_hut --entrada datos/demo.txt --pasos 10
 ```
 
-- Hasta 6 procesos: sin opciones (un núcleo físico por proceso). De 7 a 12: `--use-hwthread-cpus`. Más de 12: `--oversubscribe`.
-- Si sale `prte-rmaps-base:alloc-error`, faltan slots: agregar la opción de la línea anterior.
+- Hasta 8 procesos: sin opciones. De 9 a 16: `--use-hwthread-cpus`. Más de 16: `--oversubscribe`.
+- Si sale `not enough slots`, faltan slots: agregar la opción de la línea anterior.
 - `--particion volumen|cantidad|costo` (por defecto `costo`). Con `volumen`, el resumen final muestra las partículas por proceso (mínimo y máximo) y el desbalance se dispara con distribuciones concentradas.
 - Al final: "Reparto en el último paso" (partículas por proceso, nodos del árbol local y del árbol esencial recibido).
 
@@ -197,11 +197,11 @@ Abrir otra terminal de WSL y ejecutar `htop`.
 
 Qué mirar:
 
-- **Barras de CPU de arriba**: 12 barras, una por hilo de hardware. Con `--hilos 6` deben verse unas 6 llenas durante las fuerzas.
+- **Barras de CPU de arriba**: 16 barras, una por hilo de hardware. Con `--hilos 6` deben verse unas 6 llenas durante las fuerzas.
 - **Desbalance**: con un reparto malo (`--reparto estatico` o `--particion volumen` con una distribución concentrada), algunas barras bajan antes que otras al final de cada paso. El programa lo cuantifica en la columna `desbalance`.
 - **MPI**: los procesos que esperan en una colectiva también aparecen al 100 %, porque OpenMPI espera revisando activamente. htop no distingue espera de trabajo: hay que mirar el desbalance que imprime el programa.
 - **Python**: un proceso por trabajador. La columna SHR muestra la memoria compartida; con `--estrategia local` sube la RES de cada trabajador (cada uno guarda su propio árbol).
-- **Más trabajadores que hilos** (16): las barras están todas llenas, pero el tiempo por paso no mejora y el desbalance sube.
+- **Más trabajadores que hilos** (24): las barras están todas llenas, pero el tiempo por paso no mejora y el desbalance sube.
 
 ## 6. Mediciones y gráficas
 
@@ -217,7 +217,7 @@ $PY comun/graficas.py                   # resultados/graficas/*.png y resultados
 |---|---|---|
 | `Error: falta --entrada` | falta la opción | agregar `--entrada archivo` |
 | `la fila N no tiene 7 números` | archivo con otro formato | revisar con `head` y `awk '{print NF}' archivo \| sort \| uniq -c` |
-| `prte-rmaps-base:alloc-error` | más procesos que slots de MPI | `--use-hwthread-cpus` (hasta 12) o `--oversubscribe` |
+| `not enough slots` | más procesos que slots de MPI | `--use-hwthread-cpus` (hasta 16) o `--oversubscribe` |
 | El programa no vuelve a compilar tras un cambio | — | `make -C c_openmp clean && make -C c_openmp` (igual con `mpi`) |
 | verificar.py dice INCORRECTO con θ > 0,5 | la tolerancia (1 %) está pensada para θ ≤ 0,5 | usar `--tolerancia 0.05` o comparar con θ = 0,5 |
 | Python deja memoria compartida | se interrumpió con Ctrl+C | `ls /dev/shm` y borrar los `psm_*` |

@@ -1,7 +1,7 @@
 """Gráficas y tabla resumen de las mediciones.
 
-Lee resultados/mediciones.csv (C con OpenMP, MPI y Python, escrito por
-scripts/medir.sh) y, si existe, el CSV de CUDA del notebook de Colab. De cada
+Lee resultados/mediciones_dylber_completas.csv (C con OpenMP, MPI y Python,
+escrito por scripts/medir.sh) y, si existe, el CSV de CUDA del notebook de Colab. De cada
 configuración (versión, distribución, N, trabajadores) toma la mediana de las
 repeticiones.
 
@@ -30,8 +30,9 @@ import numpy as np
 
 FASES = [("t_ordenamiento", "ordenamiento"), ("t_construccion", "construcción"),
          ("t_fuerzas", "fuerzas"), ("t_integracion", "integración")]
-NUCLEOS_FISICOS = 6
-HILOS_DE_HARDWARE = 12
+# Intel Core i5-12500H, el equipo de las mediciones.
+NUCLEOS_FISICOS = 12
+HILOS_DE_HARDWARE = 16
 
 
 def leer_mediciones(ruta):
@@ -69,7 +70,7 @@ def series_de_escalado(mediciones, distribucion):
 
 
 def marcar_hardware(eje):
-    for x, texto in [(NUCLEOS_FISICOS, "núcleos físicos"), (HILOS_DE_HARDWARE, "hilos SMT")]:
+    for x, texto in [(NUCLEOS_FISICOS, "núcleos físicos"), (HILOS_DE_HARDWARE, "hilos")]:
         eje.axvline(x, color="gray", linestyle=":", linewidth=1)
         eje.text(x, eje.get_ylim()[1], f" {texto}", color="gray", fontsize=8, va="top")
 
@@ -178,9 +179,9 @@ def tabla_resumen(mediciones, errores, distribuciones):
 
 def main():
     parser = argparse.ArgumentParser(description="Gráficas y resumen de las mediciones.")
-    parser.add_argument("--csv", default="resultados/mediciones.csv")
+    parser.add_argument("--csv", default="resultados/mediciones_dylber_completas.csv")
     parser.add_argument("--csv-cuda", help="por defecto, resultados/mediciones_cuda.csv o cuda/mediciones_cuda.csv")
-    parser.add_argument("--errores", default="resultados/errores_fuerzas.csv")
+    parser.add_argument("--errores", default="resultados/errores_dylber.csv")
     parser.add_argument("--carpeta", default="resultados/graficas")
     args = parser.parse_args()
 

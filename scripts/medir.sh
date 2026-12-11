@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Mide las versiones c_openmp, mpi y python_mp con 1 a 16 trabajadores y deja
+# Mide las versiones c_openmp, mpi y python_mp con 1 a 24 trabajadores y deja
 # todo en el CSV común. Corre solo, sin intervención, e imprime cuánto falta.
 #
 # Uso, desde la raíz del repositorio (en WSL):
@@ -8,8 +8,8 @@
 #   N=20000 PASOS=2 REPETICIONES=1 CSV=/tmp/prueba.csv bash scripts/medir.sh
 #
 # Salida:
-#   resultados/mediciones.csv        una fila por corrida (la escribe cada programa)
-#   resultados/errores_fuerzas.csv   error de fuerzas de cada versión (N = 2000, θ = 0,5)
+#   resultados/mediciones_dylber_completas.csv   una fila por corrida (la escribe cada programa)
+#   resultados/errores_dylber.csv                error de fuerzas de cada versión (N = 2000, θ = 0,5)
 #   resultados/salidas/medir_*.log   salida completa de cada corrida
 
 set -u
@@ -20,10 +20,10 @@ N_PYTHON_REDUCIDO="${N_PYTHON_REDUCIDO:-100000}"
 LIMITE_PYTHON_MS="${LIMITE_PYTHON_MS:-30000}"     # si 1 trabajador pasa de esto por paso, Python usa N reducido
 PASOS="${PASOS:-5}"
 REPETICIONES="${REPETICIONES:-3}"
-TRABAJADORES="${TRABAJADORES:-1 2 4 6 8 12 16}"
+TRABAJADORES="${TRABAJADORES:-1 2 4 6 8 12 16 24}"
 DISTRIBUCIONES="${DISTRIBUCIONES:-uniforme concentrada}"
-CSV="${CSV:-resultados/mediciones.csv}"
-ERRORES="${ERRORES:-resultados/errores_fuerzas.csv}"
+CSV="${CSV:-resultados/mediciones_dylber_completas.csv}"
+ERRORES="${ERRORES:-resultados/errores_dylber.csv}"
 
 if [ -z "${PYTHON:-}" ]; then
     for candidato in .venv/bin/python ~/barnes-hut-paralelo/.venv/bin/python python3; do
@@ -34,11 +34,11 @@ fi
 mkdir -p resultados/salidas "$(dirname "$CSV")"
 REGISTRO="resultados/salidas/medir_$(date +%Y%m%d_%H%M%S).log"
 
-# MPI: hasta 6 procesos, un núcleo físico por proceso (opciones por defecto);
-# de 7 a 12 hay que contar los hilos SMT; más de 12 necesita sobresuscribir.
+# MPI: hasta 8 procesos, opciones por defecto (WSL2 ve 8 núcleos);
+# de 9 a 16 hay que contar los hilos; más de 16 necesita sobresuscribir.
 opciones_mpirun() {
-    if [ "$1" -le 6 ]; then echo ""
-    elif [ "$1" -le 12 ]; then echo "--use-hwthread-cpus"
+    if [ "$1" -le 8 ]; then echo ""
+    elif [ "$1" -le 16 ]; then echo "--use-hwthread-cpus"
     else echo "--oversubscribe"
     fi
 }

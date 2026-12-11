@@ -39,10 +39,11 @@ typedef struct {
 Arbol crear_arbol(int capacidad_inicial);
 void liberar_arbol(Arbol *arbol);
 
-/* Construye el árbol de las fuentes locales, ya ordenadas por código Morton.
+/* Construye el árbol de las fuentes locales, ya ordenadas por código Morton
+ * (grueso y, si empatan, fino).
  * El cubo raíz es el global: es el mismo en todos los procesos, así que las
  * celdas de los árboles de distintos procesos coinciden. */
-void construir_arbol_local(Arbol *arbol, const Fuente *fuentes, const uint64_t *codigos, int cantidad,
-                           Vector3 centro, double mitad_lado);
+void construir_arbol_local(Arbol *arbol, const Fuente *fuentes, const uint64_t *codigos,
+                           const uint64_t *codigos_finos, int cantidad, Vector3 centro, double mitad_lado);
 
 #endif

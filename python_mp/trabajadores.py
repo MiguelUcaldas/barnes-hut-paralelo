@@ -85,7 +85,8 @@ def obtener_arbol(tarea, particulas):
     if _trabajador["paso_del_arbol_local"] != tarea.paso:
         inicio = time.perf_counter()
         _trabajador["arbol_local"] = construir_arbol(
-            particulas["codigos"], particulas["posiciones"], particulas["masas"], tarea.lado)
+            particulas["codigos"], particulas["codigos_finos"], particulas["posiciones"], particulas["masas"],
+            tarea.lado)
         _trabajador["paso_del_arbol_local"] = tarea.paso
         return _trabajador["arbol_local"], time.perf_counter() - inicio
     return _trabajador["arbol_local"], 0.0
@@ -144,6 +145,7 @@ class EquipoDeTrabajadores:
             "posiciones": ((num_particulas, 3), np.float64),
             "masas": ((num_particulas,), np.float64),
             "codigos": ((num_particulas,), np.int64),
+            "codigos_finos": ((num_particulas,), np.int64),
             "aceleraciones": ((num_particulas, 3), np.float64),
             "potenciales": ((num_particulas,), np.float64),
             "costos_de_grupo": ((self.num_grupos,), np.float64),
@@ -186,7 +188,8 @@ class EquipoDeTrabajadores:
         arbol = None
         if config.estrategia != "local":
             inicio = time.perf_counter()
-            arbol = construir_arbol(particulas["codigos"], particulas["posiciones"], particulas["masas"], lado)
+            arbol = construir_arbol(particulas["codigos"], particulas["codigos_finos"], particulas["posiciones"],
+                                    particulas["masas"], lado)
             if config.estrategia == "compartida":
                 self.publicar_arbol(arbol)
             resultado["construccion"] = time.perf_counter() - inicio

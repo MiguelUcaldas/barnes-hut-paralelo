@@ -17,6 +17,7 @@ typedef struct {
     double potencial;      /* φ_i; la energía potencial es ½ Σ m_i φ_i */
     double costo;          /* interacciones que sumó en el último cálculo de fuerzas */
     uint64_t codigo;       /* código Morton en el paso actual */
+    uint64_t codigo_fino;  /* posición dentro de la celda del código */
     int identificador;     /* fila del archivo de entrada */
 } Particula;
 

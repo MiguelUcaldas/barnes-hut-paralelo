@@ -34,6 +34,7 @@ typedef struct {
     ParticulasLocales particulas;
     Fuente *fuentes;           /* posición y masa de las partículas locales, para el árbol */
     uint64_t *codigos;
+    uint64_t *codigos_finos;
     int capacidad_fuentes;
     Arbol arbol;
     Intercambio intercambio;
@@ -68,10 +69,12 @@ static void preparar_fuentes(Simulacion *sim)
         sim->capacidad_fuentes = 2 * cantidad;
         sim->fuentes = ampliar_memoria(sim->fuentes, sim->capacidad_fuentes, sizeof(Fuente));
         sim->codigos = ampliar_memoria(sim->codigos, sim->capacidad_fuentes, sizeof(uint64_t));
+        sim->codigos_finos = ampliar_memoria(sim->codigos_finos, sim->capacidad_fuentes, sizeof(uint64_t));
     }
     for (int i = 0; i < cantidad; i++) {
         sim->fuentes[i] = (Fuente){sim->particulas.datos[i].posicion, sim->particulas.datos[i].masa};
         sim->codigos[i] = sim->particulas.datos[i].codigo;
+        sim->codigos_finos[i] = sim->particulas.datos[i].codigo_fino;
     }
 }
 
@@ -89,7 +92,8 @@ static double recalcular_aceleraciones(Simulacion *sim, const Configuracion *con
 
     marca = MPI_Wtime();
     preparar_fuentes(sim);
-    construir_arbol_local(&sim->arbol, sim->fuentes, sim->codigos, sim->particulas.cantidad, centro, mitad_lado);
+    construir_arbol_local(&sim->arbol, sim->fuentes, sim->codigos, sim->codigos_finos, sim->particulas.cantidad,
+                          centro, mitad_lado);
     tiempos->construccion += MPI_Wtime() - marca;
 
     marca = MPI_Wtime();
@@ -175,6 +179,7 @@ int main(int argc, char **argv)
     sim.capacidad_fuentes = 0;
     sim.fuentes = NULL;
     sim.codigos = NULL;
+    sim.codigos_finos = NULL;
     sim.arbol = crear_arbol(4 * (sim.total / sim.num_procesos) + 8);
     sim.intercambio = crear_intercambio();
 
@@ -249,6 +254,7 @@ int main(int argc, char **argv)
     liberar_arbol(&sim.arbol);
     free(sim.fuentes);
     free(sim.codigos);
+    free(sim.codigos_finos);
     free(sim.particulas.datos);
     MPI_Finalize();
     return 0;

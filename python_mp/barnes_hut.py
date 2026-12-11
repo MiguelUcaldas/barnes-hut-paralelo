@@ -105,9 +105,12 @@ class Simulacion:
     def ordenar_por_morton(self, centro, lado):
         """Reacomoda las partículas por código Morton: las de cada celda quedan
         contiguas y los grupos consecutivos quedan cerca en el espacio."""
-        codigos = codigos_morton(self.posiciones, centro, lado)
-        orden = np.argsort(codigos, kind="stable")
+        codigos, codigos_finos = codigos_morton(self.posiciones, centro, lado)
+        # lexsort ordena por la última clave primero: código grueso y, si
+        # empatan, el fino. Es estable.
+        orden = np.lexsort((codigos_finos, codigos))
         self.compartidas["codigos"][:] = codigos[orden]
+        self.compartidas["codigos_finos"][:] = codigos_finos[orden]
         self.posiciones[:] = self.posiciones[orden]
         self.masas[:] = self.masas[orden]
         self.velocidades = self.velocidades[orden]

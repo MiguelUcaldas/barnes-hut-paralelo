@@ -12,10 +12,30 @@
  * debajo del 1 % del trabajo de un proceso. */
 #define MUESTRAS_POR_PROCESO 256
 
+/* Un punto de la curva de Morton. Incluye el código fino para que un cúmulo
+ * que cabe en una sola celda gruesa también se pueda repartir entre procesos. */
 typedef struct {
     uint64_t codigo;
+    uint64_t codigo_fino;
+} PuntoDeCurva;
+
+typedef struct {
+    PuntoDeCurva punto;
     double peso;
 } Muestra;
+
+static int comparar_puntos(PuntoDeCurva a, PuntoDeCurva b)
+{
+    if (a.codigo != b.codigo) {
+        return a.codigo < b.codigo ? -1 : 1;
+    }
+    return (a.codigo_fino > b.codigo_fino) - (a.codigo_fino < b.codigo_fino);
+}
+
+static PuntoDeCurva punto_de(const Particula *particula)
+{
+    return (PuntoDeCurva){particula->codigo, particula->codigo_fino};
+}
 
 void calcular_cubo_raiz_global(const ParticulasLocales *particulas, Vector3 *centro, double *mitad_lado)
 {
@@ -45,7 +65,8 @@ static void calcular_codigos(ParticulasLocales *particulas, Vector3 centro, doub
     /* Si todas las partículas están en el mismo punto, el cubo mide 0. */
     double escala = mitad_lado > 0.0 ? (1u << BITS_POR_EJE) / (2.0 * mitad_lado) : 0.0;
     for (int i = 0; i < particulas->cantidad; i++) {
-        particulas->datos[i].codigo = codigo_morton(particulas->datos[i].posicion, esquina, escala);
+        Particula *p = &particulas->datos[i];
+        codigo_morton(p->posicion, esquina, escala, &p->codigo, &p->codigo_fino);
     }
 }
 
@@ -54,8 +75,9 @@ static int comparar_particulas(const void *a, const void *b)
 {
     const Particula *primera = a;
     const Particula *segunda = b;
-    if (primera->codigo != segunda->codigo) {
-        return primera->codigo < segunda->codigo ? -1 : 1;
+    int orden = comparar_puntos(punto_de(primera), punto_de(segunda));
+    if (orden != 0) {
+        return orden;
     }
     return (primera->identificador > segunda->identificador) - (primera->identificador < segunda->identificador);
 }
@@ -64,7 +86,7 @@ static int comparar_muestras(const void *a, const void *b)
 {
     const Muestra *primera = a;
     const Muestra *segunda = b;
-    return (primera->codigo > segunda->codigo) - (primera->codigo < segunda->codigo);
+    return comparar_puntos(primera->punto, segunda->punto);
 }
 
 static double peso(const Particula *particula, Particion particion)
@@ -91,13 +113,13 @@ static void tomar_muestras(const ParticulasLocales *particulas, Particion partic
             acumulado += peso(&particulas->datos[i], particion);
             i++;
         }
-        muestras[s].codigo = cantidad > 0 ? particulas->datos[i].codigo : 0;
+        muestras[s].punto = cantidad > 0 ? punto_de(&particulas->datos[i]) : (PuntoDeCurva){0, 0};
         muestras[s].peso = cantidad > 0 ? peso_de_muestra : 0.0;
     }
 }
 
 /* PARTICIONADO: aquí se decide qué tramo de la curva de Morton le toca a
- * cada proceso. El proceso k recibe los códigos desde cortes[k-1] (o desde 0
+ * cada proceso. El proceso k recibe los puntos desde cortes[k-1] (o desde 0
  * si k = 0) hasta antes de cortes[k] (o hasta el final si k es el último).
  * Un tramo contiguo de la curva es una región compacta del espacio.
  *   volumen:  tramos de igual longitud en la curva, es decir, de igual
@@ -107,12 +129,12 @@ static void tomar_muestras(const ParticulasLocales *particulas, Particion partic
  * Para cantidad y costo, cada proceso aporta muestras de sus partículas, y
  * todos reciben todas las muestras (Allgather) y calculan los mismos cortes. */
 static void calcular_cortes(const ParticulasLocales *particulas, Particion particion, int num_procesos,
-                            uint64_t *cortes)
+                            PuntoDeCurva *cortes)
 {
     if (particion == PARTICION_VOLUMEN) {
         uint64_t longitud_de_la_curva = (uint64_t)1 << (3 * BITS_POR_EJE);
         for (int k = 1; k < num_procesos; k++) {
-            cortes[k - 1] = longitud_de_la_curva / num_procesos * k;
+            cortes[k - 1] = (PuntoDeCurva){longitud_de_la_curva / num_procesos * k, 0};
         }
         return;
     }
@@ -137,7 +159,7 @@ static void calcular_cortes(const ParticulasLocales *particulas, Particion parti
             acumulado += todas[s].peso;
             s++;
         }
-        cortes[k - 1] = todas[s].codigo;
+        cortes[k - 1] = todas[s].punto;
     }
     free(todas);
 }
@@ -145,7 +167,7 @@ static void calcular_cortes(const ParticulasLocales *particulas, Particion parti
 /* Envía a cada proceso las partículas de su tramo. Antes de mover los datos,
  * cada proceso tiene que saber cuántas va a recibir de cada uno (Alltoall de
  * cantidades); después se mueven todas con un solo Alltoallv. */
-static void intercambiar_particulas(ParticulasLocales *particulas, const uint64_t *cortes, int num_procesos)
+static void intercambiar_particulas(ParticulasLocales *particulas, const PuntoDeCurva *cortes, int num_procesos)
 {
     int *bytes_a_enviar = reservar_memoria(num_procesos, sizeof(int));
     int *bytes_a_recibir = reservar_memoria(num_procesos, sizeof(int));
@@ -155,7 +177,8 @@ static void intercambiar_particulas(ParticulasLocales *particulas, const uint64_
     /* Las partículas están ordenadas, así que las de cada destino van seguidas. */
     int destino = 0;
     for (int i = 0; i < particulas->cantidad; i++) {
-        while (destino < num_procesos - 1 && particulas->datos[i].codigo >= cortes[destino]) {
+        while (destino < num_procesos - 1
+               && comparar_puntos(punto_de(&particulas->datos[i]), cortes[destino]) >= 0) {
             destino++;
         }
         bytes_a_enviar[destino] += sizeof(Particula);
@@ -191,7 +214,7 @@ void repartir_particulas(ParticulasLocales *particulas, Vector3 centro, double m
     calcular_codigos(particulas, centro, mitad_lado);
     qsort(particulas->datos, particulas->cantidad, sizeof(Particula), comparar_particulas);
 
-    uint64_t *cortes = reservar_memoria(num_procesos, sizeof(uint64_t));
+    PuntoDeCurva *cortes = reservar_memoria(num_procesos, sizeof(PuntoDeCurva));
     calcular_cortes(particulas, particion, num_procesos, cortes);
     intercambiar_particulas(particulas, cortes, num_procesos);
     free(cortes);

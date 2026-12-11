@@ -10,9 +10,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-# 21 bits por eje: 63 bits en total, caben en un entero de 64 bits. El árbol
-# tiene a lo sumo 21 niveles por debajo de la raíz.
+# 21 bits por eje: 63 bits en total, caben en un entero de 64 bits.
 BITS_POR_EJE = 21
+# Cada partícula tiene dos códigos: el grueso (en qué celda del cubo raíz cae)
+# y el fino (en qué parte de esa celda). Juntos permiten 42 niveles, para
+# separar cúmulos mucho más pequeños que el cubo raíz.
+NIVELES_MAXIMOS = 2 * BITS_POR_EJE
 
 
 @dataclass
@@ -44,29 +47,41 @@ def calcular_cubo_raiz(posiciones):
     return (minimo + maximo) / 2, float((maximo - minimo).max())
 
 
-def codigos_morton(posiciones, centro, lado):
-    """Divide el cubo en 2^21 rebanadas por eje e intercala los bits de x, y, z.
+def intercalar_bits(rebanadas):
+    """Intercala los bits de las rebanadas x, y, z de cada partícula.
 
     Resultado: ... z1 y1 x1 z0 y0 x0. Cada grupo de tres bits es un octante,
     empezando por la raíz en los bits más altos.
     """
-    rebanadas_por_eje = 1 << BITS_POR_EJE
-    esquina = centro - lado / 2
-    # Si todas las partículas están en el mismo punto, el cubo mide 0.
-    escala = rebanadas_por_eje / lado if lado > 0 else 0.0
-    rebanadas = ((posiciones - esquina) * escala).astype(np.int64)
-    # La partícula justo en el borde superior caería en la rebanada 2^21.
-    rebanadas = np.clip(rebanadas, 0, rebanadas_por_eje - 1)
-
-    codigos = np.zeros(len(posiciones), dtype=np.int64)
+    codigos = np.zeros(len(rebanadas), dtype=np.int64)
     for bit in range(BITS_POR_EJE):
         for eje in range(3):
             codigos |= ((rebanadas[:, eje] >> bit) & 1) << (3 * bit + eje)
     return codigos
 
 
-def construir_arbol(codigos, posiciones, masas, lado):
-    """Construye el árbol de partículas ya ordenadas por código Morton.
+def codigos_morton(posiciones, centro, lado):
+    """Divide el cubo en 2^21 rebanadas por eje, y cada rebanada en otras 2^21.
+
+    Devuelve (códigos gruesos, códigos finos).
+    """
+    rebanadas_por_eje = 1 << BITS_POR_EJE
+    esquina = centro - lado / 2
+    # Si todas las partículas están en el mismo punto, el cubo mide 0.
+    escala = rebanadas_por_eje / lado if lado > 0 else 0.0
+    # Por redondeo, la esquina puede quedar apenas por encima del mínimo.
+    posicion = np.maximum((posiciones - esquina) * escala, 0.0)
+    # La partícula justo en el borde superior caería en la rebanada 2^21.
+    gruesas = np.minimum(posicion.astype(np.int64), rebanadas_por_eje - 1)
+    # Lo que la rebanada gruesa descarta, ampliado a otras 2^21 rebanadas.
+    finas = np.minimum(((posicion - gruesas) * rebanadas_por_eje).astype(np.int64), rebanadas_por_eje - 1)
+
+    return intercalar_bits(gruesas), intercalar_bits(finas)
+
+
+def construir_arbol(codigos, codigos_finos, posiciones, masas, lado):
+    """Construye el árbol de partículas ya ordenadas por código Morton
+    (grueso y, si empatan, fino).
 
     En el nivel L, las partículas cuyos códigos comparten los primeros 3·L
     bits están en la misma celda, y como están ordenadas, son un tramo
@@ -90,12 +105,17 @@ def construir_arbol(codigos, posiciones, masas, lado):
     nodo_de_cada_particula = np.zeros(num_particulas, dtype=np.int64)
     se_divide = np.full(num_particulas, num_particulas >= 2)
 
-    for nivel in range(1, BITS_POR_EJE + 1):
+    for nivel in range(1, NIVELES_MAXIMOS + 1):
         if not se_divide.any():
             break
-        prefijos = codigos >> (3 * (BITS_POR_EJE - nivel))
         empieza_celda = np.ones(num_particulas, dtype=bool)
-        empieza_celda[1:] = prefijos[1:] != prefijos[:-1]
+        if nivel <= BITS_POR_EJE:
+            prefijos = codigos >> (3 * (BITS_POR_EJE - nivel))
+            empieza_celda[1:] = prefijos[1:] != prefijos[:-1]
+        else:
+            # Más abajo de 21 niveles: misma celda gruesa y mismo prefijo fino.
+            prefijos = codigos_finos >> (3 * (NIVELES_MAXIMOS - nivel))
+            empieza_celda[1:] = (codigos[1:] != codigos[:-1]) | (prefijos[1:] != prefijos[:-1])
         inicios_celdas = np.flatnonzero(empieza_celda)
         cantidades_celdas = np.diff(np.append(inicios_celdas, num_particulas))
 

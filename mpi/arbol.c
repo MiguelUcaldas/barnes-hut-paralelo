@@ -81,11 +81,12 @@ static void sumar_masas_de_hijos(Nodo *nodo, const Nodo *nodos)
 
 /* Igual que en la versión OpenMP, sin tareas: las fuentes están ordenadas
  * por código, así que las de cada hijo son un tramo contiguo del rango. */
-static void construir_nodo(Arbol *arbol, const uint64_t *codigos, int indice, int primera, int cantidad, int nivel)
+static void construir_nodo(Arbol *arbol, const uint64_t *codigos, const uint64_t *codigos_finos,
+                           int indice, int primera, int cantidad, int nivel)
 {
     arbol->nodos[indice].primera_particula = primera;
     arbol->nodos[indice].num_particulas = cantidad;
-    if (cantidad <= 1 || nivel == BITS_POR_EJE) {
+    if (cantidad <= 1 || nivel == NIVELES_MAXIMOS) {
         calcular_masa_de_hoja(&arbol->nodos[indice], arbol->fuentes);
         return;
     }
@@ -99,7 +100,7 @@ static void construir_nodo(Arbol *arbol, const uint64_t *codigos, int indice, in
     int fin = primera + cantidad;
     for (int k = 0; k < 8; k++) {
         int desde = siguiente;
-        while (siguiente < fin && octante_en_nivel(codigos[siguiente], nivel) == k) {
+        while (siguiente < fin && octante_en_nivel(codigos[siguiente], codigos_finos[siguiente], nivel) == k) {
             siguiente++;
         }
         Vector3 centro_hijo = {
@@ -108,16 +109,16 @@ static void construir_nodo(Arbol *arbol, const uint64_t *codigos, int indice, in
             centro.z + ((k & 4) ? cuarto : -cuarto),
         };
         iniciar_nodo(&arbol->nodos[primer_hijo + k], centro_hijo, cuarto);
-        construir_nodo(arbol, codigos, primer_hijo + k, desde, siguiente - desde, nivel + 1);
+        construir_nodo(arbol, codigos, codigos_finos, primer_hijo + k, desde, siguiente - desde, nivel + 1);
     }
     sumar_masas_de_hijos(&arbol->nodos[indice], arbol->nodos);
 }
 
-void construir_arbol_local(Arbol *arbol, const Fuente *fuentes, const uint64_t *codigos, int cantidad,
-                           Vector3 centro, double mitad_lado)
+void construir_arbol_local(Arbol *arbol, const Fuente *fuentes, const uint64_t *codigos,
+                           const uint64_t *codigos_finos, int cantidad, Vector3 centro, double mitad_lado)
 {
     arbol->fuentes = fuentes;
     arbol->num_nodos = 1;
     iniciar_nodo(&arbol->nodos[0], centro, mitad_lado);
-    construir_nodo(arbol, codigos, 0, 0, cantidad, 0);
+    construir_nodo(arbol, codigos, codigos_finos, 0, 0, cantidad, 0);
 }

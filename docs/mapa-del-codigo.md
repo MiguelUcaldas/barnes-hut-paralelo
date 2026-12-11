@@ -116,7 +116,7 @@ Dónde está cada concepto, para encontrarlo rápido durante la demostración. S
 |---|---|---|
 | Campos del árbol (un arreglo por dato del nodo) | `python_mp/arbol.py` | `Arbol` |
 | Cubo raíz | `python_mp/arbol.py` | `calcular_cubo_raiz` |
-| Códigos Morton | `python_mp/arbol.py` | `codigos_morton` |
+| Códigos Morton (grueso y fino) | `python_mp/arbol.py` | `codigos_morton`, `intercalar_bits`, `NIVELES_MAXIMOS` |
 | Construcción nivel por nivel | `python_mp/arbol.py` | `construir_arbol` |
 | Ordenar y reacomodar las partículas | `python_mp/barnes_hut.py` | `Simulacion.ordenar_por_morton` |
 
@@ -168,7 +168,7 @@ Dónde está cada concepto, para encontrarlo rápido durante la demostración. S
 | Concepto | Archivo | Función |
 |---|---|---|
 | Cubo raíz global (`MPI_Allreduce` de mínimos y máximos) | `mpi/particion.c` | `calcular_cubo_raiz_global` |
-| Códigos Morton | `mpi/morton.c` | `codigo_morton`, `octante_en_nivel` |
+| Códigos Morton (grueso y fino) | `mpi/morton.c` | `codigo_morton`, `rebanadas`, `octante_en_nivel` |
 | Muestras locales a igual peso | `mpi/particion.c` | `tomar_muestras` |
 | Cortes de la curva (`MPI_Allgather` de muestras) | `mpi/particion.c` | `calcular_cortes` |
 | Envío de cada partícula a su dueño (`MPI_Alltoall` + `MPI_Alltoallv`) | `mpi/particion.c` | `intercambiar_particulas` |

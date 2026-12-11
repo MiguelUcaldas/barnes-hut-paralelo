@@ -34,14 +34,14 @@
 4. **¿Por qué las cuatro versiones no comparten el código de la simulación?**
    Porque el enunciado pide que cada versión resuelva su propia dificultad de paralelización. Además, si fueran independientes, un fallo en una no afecta a las demás.
 
-5. **¿Qué significa que el equipo tenga 6 núcleos y 12 hilos?**
-   Cada núcleo físico ejecuta dos hilos con SMT. Los dos hilos comparten las unidades de cálculo y la caché del núcleo. Por eso, pasar de 6 a 12 hilos rinde mucho menos que pasar de 3 a 6.
+5. **¿Qué significa que el equipo tenga 12 núcleos y 16 hilos?**
+   El i5-12500H tiene dos clases de núcleos: 4 de rendimiento, que ejecutan dos hilos cada uno (Hyper-Threading), y 8 de eficiencia, más lentos, con un hilo cada uno. Por eso la aceleración no crece en línea recta: primero se agregan núcleos rápidos, luego lentos y al final segundos hilos.
 
-6. **¿Por qué `mpirun -np 8` falla por defecto en este equipo y cómo se arregla?**
-   OpenMPI da un slot por núcleo físico, o sea 6. Con `--use-hwthread-cpus` cuenta los 12 hilos. Con `--oversubscribe` permite más procesos que slots.
+6. **¿Por qué `mpirun -np 12` falla por defecto en este equipo y cómo se arregla?**
+   OpenMPI da un slot por núcleo que ve, y WSL2 muestra 8. Con `--use-hwthread-cpus` cuenta los 16 hilos. Con `--oversubscribe` permite más procesos que slots.
 
-7. **¿Qué se espera al usar 16 trabajadores en un equipo de 12 hilos?**
-   No mejora y suele empeorar. Hay más trabajadores que hilos de hardware, así que el sistema operativo los turna, y eso agrega cambios de contexto y competencia por la caché.
+7. **¿Qué se espera al usar 24 trabajadores en un equipo de 16 hilos?**
+   No mejora de forma apreciable y puede empeorar. Hay más trabajadores que hilos de hardware, así que el sistema operativo los turna, y eso agrega cambios de contexto y competencia por la caché.
 
-8. **¿Por qué WSL2 ve solo unos 7,4 GB de los 16 GB?**
+8. **¿Por qué WSL2 ve solo unos 15 GB de los 32 GB?**
    WSL2 corre en una máquina virtual que por defecto recibe la mitad de la memoria del equipo. Esto limita el N máximo que se puede simular, sobre todo en MPI, donde cada proceso tiene su propia copia de los datos.

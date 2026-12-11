@@ -1,14 +1,14 @@
 # Entorno
 
-## Equipo de la demostración
+## Equipo de la demostración y de las mediciones
 
 | | |
 |---|---|
-| Procesador | AMD Ryzen 5 5500U: 6 núcleos físicos, 12 hilos (SMT) |
-| Memoria | 16 GB DDR4 en doble canal (WSL2 ve unos 7,4 GB) |
+| Procesador | Intel Core i5-12500H: 12 núcleos físicos (4 de rendimiento con Hyper-Threading y 8 de eficiencia), 16 hilos |
+| Memoria | 32 GB DDR4-3200 en dos módulos (WSL2 ve unos 15 GB) |
 | Disco | SSD NVMe |
 | Sistema anfitrión | Windows 11 |
-| Sistema de ejecución | Ubuntu 26.04.1 LTS en WSL2 (kernel 6.18.33.1-microsoft-standard-WSL2) |
+| Sistema de ejecución | Ubuntu 24.04.1 LTS en WSL2 (kernel 5.15.167.4-microsoft-standard-WSL2) |
 
 El código se edita en Windows y se compila y ejecuta dentro de WSL2.
 
@@ -16,12 +16,11 @@ El código se edita en Windows y se compila y ejecuta dentro de WSL2.
 
 | Herramienta | Versión |
 |---|---|
-| gcc (con OpenMP) | 15.2.0 |
-| OpenMPI | 5.0.10 (PMIx 5.0.9, PRRTE 3.0.13) |
-| Python | 3.14.4 |
+| gcc (con OpenMP) | 13.3.0 |
+| OpenMPI | 4.1.6 |
+| Python | 3.12.3 |
 | numpy | 2.5.5 |
 | matplotlib | 3.11.2 |
-| htop | 3.4.1 |
 | GPU (Colab) | NVIDIA T4 |
 
 ## Replicar el entorno
@@ -37,7 +36,7 @@ python3 -m venv .venv
 
 ## Notas sobre MPI en este equipo
 
-- Por defecto `mpirun` da un slot por núcleo físico, así que permite hasta 6 procesos.
-- Para 8 a 12 procesos hay que contar los hilos SMT: `mpirun --use-hwthread-cpus -np 8 ...`
-- Para más de 12 procesos: `mpirun --oversubscribe -np 16 ...`
-- En Ubuntu 26.04 faltan los textos de ayuda de PRRTE, entonces los errores salen solo con su nombre. Por ejemplo, `prte-rmaps-base:alloc-error` significa que no hay suficientes slots para los procesos pedidos (se resuelve con las opciones de arriba).
+- `mpirun` da un slot por cada núcleo que ve. WSL2 muestra este procesador como 8 núcleos con 2 hilos, así que por defecto permite hasta 8 procesos.
+- Para 9 a 16 procesos hay que contar los hilos: `mpirun --use-hwthread-cpus -np 12 ...`
+- Para más de 16 procesos: `mpirun --oversubscribe -np 24 ...`
+- El error `not enough slots` significa que se pidieron más procesos que slots (se resuelve con las opciones de arriba).

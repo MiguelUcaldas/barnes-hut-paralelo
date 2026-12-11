@@ -36,19 +36,20 @@ def leer(nombre):
 
 def escalado(cpu):
     figura, ejes = plt.subplots(1, 2, figsize=(7.2, 2.75), sharey=True)
-    trabajadores = [1, 2, 4, 6, 8, 12, 16]
+    trabajadores = [1, 2, 4, 6, 8, 12, 16, 24]
     for eje, distribucion in zip(ejes, ["uniforme", "concentrada"]):
-        eje.axvspan(6, 12, color="#f0efec", zorder=0, lw=0)
-        eje.axvspan(12, 16.4, color="#e1e0d9", zorder=0, lw=0)
-        eje.plot([1, 6.5], [1, 6.5], "--", color="#898781", lw=1)
-        eje.text(4.75, 5.3, "ideal", color="#52514e", ha="right", fontsize=8)
+        eje.axvspan(12, 16, color="#f0efec", zorder=0, lw=0)
+        eje.axvspan(16, 24.6, color="#e1e0d9", zorder=0, lw=0)
+        eje.plot([1, 7.5], [1, 7.5], "--", color="#898781", lw=1)
+        eje.text(5.4, 6.4, "ideal", color="#52514e", ha="right", fontsize=8)
         for version, nombre, color, marca in VERSIONES:
             t = [cpu[version, distribucion, 200000, p]["t_total"] for p in trabajadores]
             s = [t[0] / x for x in t]
             eje.plot(trabajadores, s, color=color, marker=marca, ms=4.5, lw=1.8, label=nombre)
-        for x, texto in [(3.4, "núcleos"), (9, "hilos SMT"), (14.2, "sobrecarga")]:
-            eje.text(x, 6.55, texto, ha="center", va="bottom", fontsize=7.5, color="#52514e")
-        eje.set(xticks=trabajadores, xlim=(0.6, 16.4), ylim=(0, 6.5), xlabel="hilos o procesos")
+        for x, texto in [(6.5, "12 núcleos"), (14, "HT"), (20.3, "sobrecarga")]:
+            eje.text(x, 7.55, texto, ha="center", va="bottom", fontsize=7.5, color="#52514e")
+        eje.set(xticks=trabajadores, xlim=(0.4, 24.6), ylim=(0, 7.5), xlabel="hilos o procesos")
+        eje.tick_params(axis="x", labelsize=7.5)
         eje.set_title(NOMBRES[distribucion], pad=16)
         eje.grid(axis="y", color="#e1e0d9", lw=0.6)
         eje.set_axisbelow(True)
@@ -78,5 +79,5 @@ def fases_gpu(gpu):
     figura.savefig(SALIDA / "fases_gpu.svg")
 
 
-escalado(leer("mediciones.csv"))
+escalado(leer("mediciones_dylber_completas.csv"))
 fases_gpu(leer("mediciones_cuda.csv"))

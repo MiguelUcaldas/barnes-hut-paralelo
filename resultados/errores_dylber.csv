@@ -1,0 +1,7 @@
+version,distribucion,N,theta,error_promedio,error_maximo
+c_openmp_dinamico,uniforme,2000,0.5,4.828e-03,5.175e-02
+mpi_costo,uniforme,2000,0.5,4.801e-03,5.381e-02
+python_compartida_dinamico,uniforme,2000,0.5,1.586e-03,4.999e-02
+c_openmp_dinamico,concentrada,2000,0.5,3.591e-03,5.196e-02
+mpi_costo,concentrada,2000,0.5,3.803e-03,5.373e-02
+python_compartida_dinamico,concentrada,2000,0.5,8.141e-04,2.453e-02

@@ -58,6 +58,8 @@ tr.fuerte td{font-weight:500}
 .cifra{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .cifra span{display:block;font-size:13px;color:var(--mute)}
 mark{background:color-mix(in srgb,var(--acc2) 45%,transparent);color:inherit;border-radius:3px;padding:0 2px}
+.matriz td small,.matriz th small{display:block;font-size:12px;color:var(--mute);font-weight:400}.matriz td b{font-weight:500}.gente{display:flex;gap:3px;margin-bottom:4px}.per{width:10px;height:10px;border-radius:50%;background:currentColor;display:inline-block}.matriz td.si{color:#0F6E56}.matriz td.no{color:var(--mute)}.matriz td.si small,.matriz td.no small{color:var(--mute)}.matriz tr.total td{font-weight:500;font-size:15px}
+.matriz td.si{background:color-mix(in srgb,#5DCAA5 22%,transparent)}.matriz td.no{background:color-mix(in srgb,#888780 16%,transparent);color:var(--mute)}.matriz td,.matriz th{border:1px solid var(--line);font-size:14px}.matriz td:first-child{font-weight:500;white-space:nowrap}
 @media(max-width:860px){.dos{grid-template-columns:minmax(0,1fr)}}
 </style>
 <style>
@@ -150,12 +152,11 @@ mark{background:color-mix(in srgb,var(--acc2) 45%,transparent);color:inherit;bor
 
 <section class="slide" data-t="Suavizado ε">
 <div class="cab"><div><h2>ε pone un techo a la fuerza cuando dos partículas casi se tocan</h2><p>La gravedad divide por d²: si d tiende a 0, el jalón tiende a infinito y la partícula sale disparada en un solo paso.</p></div><div class="vistas"><button class="on" data-v="idea">Idea</button><button data-v="codigo">Código</button></div></div>
-<div class="v idea"><div class="dos">
-<table><thead><tr><th>Distancia d</th><th class="n">Sin ε: masa ÷ d² (masa 50)</th></tr></thead><tbody>
-<tr><td>1</td><td class="n">50</td></tr><tr><td>0,1</td><td class="n">5 000</td></tr><tr><td>0,001</td><td class="n">50 000 000</td></tr><tr class="fuerte"><td>0</td><td class="n">división por cero</td></tr></tbody></table>
+<div class="v idea"><div class="dos"><div class="w" data-w="eps"></div>
 <div class="lado">
-<div class="dice"><b>Con ε:</b> se usa d² + ε². El denominador nunca es cero y la fuerza tiene techo: cada partícula se comporta como una bolita blanda de tamaño ε.</div>
-<div class="dice"><b>¿Por qué 0,01?</b> Es un parámetro que escogimos. 200 000 partículas en un cubo de lado 1 quedan separadas unas (1/200 000)^(1/3) ≈ 0,017; ε está por debajo, así que solo actúa en encuentros muy cercanos.</div>
+<div class="dice"><b>¿Por qué se dispara?</b> Porque se divide por d². Dividir por un número pequeño da un número grande: 1 ÷ 0,1 = 10; 1 ÷ 0,01 = 100; 1 ÷ 0,0001 = 10 000. Si d = 0, se divide por cero.</div>
+<div class="dice"><b>Qué pasa en la simulación:</b> el programa avanza en saltos fijos (Δt = 0,001). Con una fuerza gigante, en un solo salto la partícula sale disparada lejísimos y la energía se daña.</div>
+<div class="dice"><b>Con ε:</b> se usa d² + ε². Aunque d sea 0, abajo queda ε² = 0,0001: nunca es cero y la fuerza tiene techo. ε = 0,01 es menor que la separación típica (≈ 0,017), así que lejos no cambia nada.</div>
 </div></div></div>
 <div class="v codigo" hidden><div class="formula"><table class="pasosf"><tbody><tr><td class="eq">sin ε:  d² = dx² + dy² + dz²</td><td>Si A y B están en el mismo punto, d = 0 y se divide por cero</td></tr><tr><td class="eq">con ε:  d² = dx² + dy² + dz² + ε²</td><td>Nunca da 0: la fuerza tiene un techo</td></tr></tbody></table><p class="sim">dx, dy, dz = diferencia de posición entre A y B · ε = 0,01 (suavizado)</p></div><div class="cols"><div class="cod" data-c="eps_c"></div><div class="cod" data-c="eps_py"></div></div></div>
 </section>
@@ -245,6 +246,27 @@ mark{background:color-mix(in srgb,var(--acc2) 45%,transparent);color:inherit;bor
 <div class="w" data-w="mpi"></div>
 </div></div>
 <div class="v codigo" hidden><p class="explica">MPI se comunica con colectivas que llaman todos los procesos en el mismo orden (por eso no hay interbloqueos). Python reparte tareas con un Pool sobre memoria compartida.</p><div class="cols"><div class="cod" data-c="mpi_c"></div><div class="cod" data-c="pool_py"></div></div></div>
+</section>
+
+<section class="slide" data-t="Qué paraleliza cada una">
+<div class="cab"><div><h2>No paralelizan lo mismo: qué hace cada versión en cada parte del paso</h2><p>Verde = la tarea se reparte entre varios · gris = la hace un solo proceso.</p></div><div class="vistas"><button class="on" data-v="idea">Idea</button><button data-v="codigo">Código</button></div></div>
+<div class="v idea">
+<p style="margin:0 0 10px;font-size:17px">Cada paso tiene 5 tareas. La pregunta es simple: <b style="font-weight:500">¿esa tarea la hacen varios trabajadores a la vez o uno solo?</b></p><div class="scroll"><table class="matriz"><thead><tr><th>Tarea del paso</th><th>OpenMP<br><small>hilos</small></th><th>MPI<br><small>procesos</small></th><th>Python<br><small>procesos</small></th><th>CUDA<br><small>GPU</small></th></tr></thead><tbody><tr><td><b>1. Cubo raíz</b><small>buscar el cubo que encierra todo</small></td><td class="si"><span class="gente"><i class="per"></i><i class="per"></i><i class="per"></i><i class="per"></i></span><b>Varios</b><small>reduction(min, max)</small></td><td class="si"><span class="gente"><i class="per"></i><i class="per"></i><i class="per"></i><i class="per"></i></span><b>Varios</b><small>MPI_Allreduce</small></td><td class="no"><span class="gente"><i class="per"></i></span><b>Uno solo</b><small>numpy</small></td><td class="si"><span class="gente"><i class="per"></i><i class="per"></i><i class="per"></i><i class="per"></i></span><b>Varios</b><small>thrust</small></td></tr><tr><td><b>2. Ordenar (Morton)</b><small>poner seguidas a las cercanas</small></td><td class="si"><span class="gente"><i class="per"></i><i class="per"></i><i class="per"></i><i class="per"></i></span><b>Varios</b><small>omp task</small></td><td class="si"><span class="gente"><i class="per"></i><i class="per"></i><i class="per"></i><i class="per"></i></span><b>Varios</b><small>Allgather + Alltoallv</small></td><td class="no"><span class="gente"><i class="per"></i></span><b>Uno solo</b><small>np.lexsort</small></td><td class="si"><span class="gente"><i class="per"></i><i class="per"></i><i class="per"></i><i class="per"></i></span><b>Varios</b><small>sort_by_key</small></td></tr><tr><td><b>3. Construir el árbol</b><small>cortar en 8 y sumar masas</small></td><td class="si"><span class="gente"><i class="per"></i><i class="per"></i><i class="per"></i><i class="per"></i></span><b>Varios</b><small>omp task + critical</small></td><td class="si"><span class="gente"><i class="per"></i><i class="per"></i><i class="per"></i><i class="per"></i></span><b>Varios</b><small>árbol local + esencial</small></td><td class="no"><span class="gente"><i class="per"></i></span><b>Uno solo</b><small>y lo comparte</small></td><td class="si"><span class="gente"><i class="per"></i><i class="per"></i><i class="per"></i><i class="per"></i></span><b>Varios</b><small>kernels + atomicAdd</small></td></tr><tr><td><b>4. Calcular fuerzas (96 %)</b><small>recorrer el árbol por partícula</small></td><td class="si"><span class="gente"><i class="per"></i><i class="per"></i><i class="per"></i><i class="per"></i></span><b>Varios</b><small>dynamic, 64</small></td><td class="si"><span class="gente"><i class="per"></i><i class="per"></i><i class="per"></i><i class="per"></i></span><b>Varios</b><small>sus partículas</small></td><td class="si"><span class="gente"><i class="per"></i><i class="per"></i><i class="per"></i><i class="per"></i></span><b>Varios</b><small>Pool.map</small></td><td class="si"><span class="gente"><i class="per"></i><i class="per"></i><i class="per"></i><i class="per"></i></span><b>Varios</b><small>1 hilo por partícula</small></td></tr><tr><td><b>5. Mover</b><small>leapfrog</small></td><td class="si"><span class="gente"><i class="per"></i><i class="per"></i><i class="per"></i><i class="per"></i></span><b>Varios</b><small>parallel for</small></td><td class="si"><span class="gente"><i class="per"></i><i class="per"></i><i class="per"></i><i class="per"></i></span><b>Varios</b><small>sus partículas</small></td><td class="no"><span class="gente"><i class="per"></i></span><b>Uno solo</b><small>numpy</small></td><td class="si"><span class="gente"><i class="per"></i><i class="per"></i><i class="per"></i><i class="per"></i></span><b>Varios</b><small>kernels</small></td></tr><tr class="total"><td><b>Tareas repartidas</b></td><td>5 de 5</td><td>5 de 5</td><td>1 de 5</td><td>5 de 5</td></tr></tbody></table></div>
+<div class="dos" style="margin-top:14px">
+<div class="dice"><b>Python solo reparte las fuerzas:</b> lo demás lo hace el proceso principal con numpy: repartirlo obligaría a mover datos entre procesos, y numpy ya lo hace rápido en uno solo. Como las fuerzas son el 96 %, es lo que importa.</div>
+<div class="dice"><b>MPI reparte casi todo</b> porque cada proceso tiene memoria propia: no hay un árbol común que construir; a cambio, paga la comunicación (Allreduce, Allgather, Alltoallv).</div>
+</div></div>
+<div class="v codigo" hidden><p class="explica">La línea que reparte el trabajo en cada versión.</p><div class="cols"><div class="cod" data-c="par_omp"></div><div class="cod" data-c="par_mpi"></div><div class="cod" data-c="par_py"></div><div class="cod" data-c="par_cuda"></div></div></div>
+</section>
+
+<section class="slide" data-t="Memoria">
+<div class="cab"><div><h2>¿Quién ve qué memoria? Lo que cambia entre las cuatro versiones</h2><p>Compartir memoria evita copiar datos; separarla obliga a mandar mensajes, pero permite usar varios computadores.</p></div><div class="vistas"><button class="on" data-v="idea">Idea</button><button data-v="codigo">Código</button></div></div>
+<div class="v idea"><div class="w" data-w="memoria"></div>
+<div class="dos" style="margin-top:10px">
+<div class="dice"><b>OpenMP:</b> una sola memoria; todos los hilos leen el mismo árbol. Lo que se declara dentro del ciclo (la libreta de cada partícula) es privado de cada hilo.</div>
+<div class="dice"><b>Python:</b> cada proceso tiene su memoria, pero las tablas grandes viven en SharedMemory: todos las ven sin copiarlas. <b>CUDA:</b> se copian las partículas a la GPU una vez y todo el cálculo ocurre allá.</div>
+</div></div>
+<div class="v codigo" hidden><p class="explica">Cómo se ve en el código que la memoria es compartida, separada o de la GPU.</p><div class="cols"><div class="cod" data-c="mem_omp"></div><div class="cod" data-c="mem_mpi"></div><div class="cod" data-c="mem_py"></div><div class="cod" data-c="mem_cuda"></div></div></div>
 </section>
 
 <section class="slide" data-t="Reparto dinámico">
@@ -350,6 +372,12 @@ mark{background:color-mix(in srgb,var(--acc2) 45%,transparent);color:inherit;bor
 <div class="dice"><b>Sin recursión:</b> el recorrido usa enlaces "siguiente" en el árbol, porque la recursión es cara en la GPU.</div>
 <div class="dice"><b>El recorrido es 77–87 % del tiempo;</b> construir el árbol toma 1 a 1,5 ms. Error de energía entre 3·10⁻⁷ y 1,1·10⁻⁴.</div>
 </div></div>
+</section>
+
+<section class="slide" data-t="La grilla de CUDA">
+<div class="cab"><div><h2>La grilla de CUDA: bloques de hilos, y cada hilo es una partícula</h2><p>Mueve los controles: con 256 hilos por bloque, 200 000 partículas necesitan 782 bloques.</p></div><div class="vistas"><button class="on" data-v="idea">Idea</button><button data-v="codigo">Código</button></div></div>
+<div class="v idea"><div class="w" data-w="grilla"></div></div>
+<div class="v codigo" hidden><p class="explica">Cada hilo calcula su número con blockIdx, blockDim y threadIdx; los que sobran al final del último bloque no hacen nada (activo = hilo &lt; n).</p><div class="cols"><div class="cod" data-c="grilla_cuda"></div></div></div>
 </section>
 
 <section class="slide" data-t="Cierre">
@@ -573,6 +601,53 @@ c.querySelector('[data-p]').textContent='Celda '+k+' de 16';
 tt.textContent=k===0?'La curva en Z visita las celdas en el orden de su código de Morton.':k<16?'La curva termina un cuadrante completo antes de pasar al siguiente: por eso las partículas de cada cubo quedan seguidas en la lista.':'Listo: el orden en la lista sigue la Z. Cada cuadrante (y cada subcubo) es un tramo continuo.'}
 c.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.d){k=Math.max(0,Math.min(16,k+ +b.dataset.d));dib()}else{if(timer){clearInterval(timer);timer=null;b.textContent='Reproducir';return}if(k>=16)k=0;b.textContent='Pausa';timer=setInterval(()=>{if(k>=16){clearInterval(timer);timer=null;b.textContent='Reproducir';return}k++;dib()},600)}});dib()};
 
+W.memoria=root=>{const s=svg(root,'0 0 680 300'),mk=flechaDefs(s);
+const caja=(x,y,w,h,col,t,sub)=>{el(s,'rect',{x,y,width:w,height:h,rx:8,fill:col,opacity:.22,stroke:col});el(s,'text',{x:x+w/2,y:y+18,'text-anchor':'middle','font-size':13,'font-weight':600,fill:'var(--ink)'},t);if(sub)el(s,'text',{x:x+w/2,y:y+34,'text-anchor':'middle','font-size':11,fill:'var(--mute)'},sub)};
+const hilo=(x,y,col,t)=>{el(s,'circle',{cx:x,cy:y,r:11,fill:col});el(s,'text',{x,y:y+4,'text-anchor':'middle','font-size':10,'font-weight':600,fill:'#fff'},t)};
+el(s,'text',{x:85,y:16,'text-anchor':'middle','font-weight':600,fill:'var(--ink)'},'OpenMP');caja(15,90,140,70,'#D85A30','Una sola RAM','árbol + partículas');[30,70,110,150].forEach((x,i)=>{hilo(x-5+10,45,'#D85A30','h'+i);el(s,'line',{x1:x+5,y1:57,x2:x+5,y2:88,stroke:'#D85A30','marker-end':mk})});
+el(s,'text',{x:255,y:16,'text-anchor':'middle','font-weight':600,fill:'var(--ink)'},'MPI');[[180,40],[260,40],[180,150],[260,150]].forEach(([x,y],i)=>{caja(x,y,70,70,'#534AB7','P'+i,'su zona')});
+el(s,'line',{x1:252,y1:75,x2:258,y2:75,stroke:'#534AB7','marker-end':mk,'stroke-width':2});el(s,'line',{x1:215,y1:112,x2:215,y2:148,stroke:'#534AB7','marker-end':mk,'stroke-width':2});el(s,'text',{x:255,y:246,'text-anchor':'middle','font-size':11,fill:'var(--mute)'},'mensajes: Allreduce, Alltoallv');
+el(s,'text',{x:425,y:16,'text-anchor':'middle','font-weight':600,fill:'var(--ink)'},'Python');caja(355,140,140,60,'#1D9E75','SharedMemory','posiciones, masas, árbol');
+[[370,40,'principal'],[425,40,'trab. 1'],[480,40,'trab. 2']].forEach(([x,y,t])=>{el(s,'rect',{x:x-24,y,width:48,height:40,rx:6,fill:'#5DCAA5',opacity:.3,stroke:'#0F6E56'});el(s,'text',{x,y:y+24,'text-anchor':'middle','font-size':10,fill:'var(--ink)'},t);el(s,'line',{x1:x,y1:y+42,x2:x,y2:138,stroke:'#0F6E56','marker-end':mk})});
+el(s,'text',{x:595,y:16,'text-anchor':'middle','font-weight':600,fill:'var(--ink)'},'CUDA');caja(535,30,120,50,'#888780','RAM del PC','lee el archivo');caja(535,130,120,110,'#EF9F27','Memoria de la GPU','partículas + árbol');
+el(s,'line',{x1:595,y1:82,x2:595,y2:128,stroke:'#BA7517','stroke-width':2,'marker-end':mk});el(s,'text',{x:600,y:108,'font-size':10,fill:'var(--mute)'},'cudaMemcpy');
+for(let i=0;i<8;i++)el(s,'rect',{x:548+i*12,y:182,width:9,height:9,rx:2,fill:'#BA7517'});el(s,'text',{x:595,y:212,'text-anchor':'middle','font-size':10,fill:'var(--mute)'},'miles de hilos');el(s,'text',{x:595,y:226,'text-anchor':'middle','font-size':10,fill:'var(--mute)'},'(registros propios)');
+el(s,'text',{x:340,y:285,'text-anchor':'middle','font-size':12,fill:'var(--mute)'},'Compartida (OpenMP, GPU) · separada con mensajes (MPI) · separada con una zona compartida (Python)')};
+
+W.grilla=root=>{const caja=document.createElement('div');root.appendChild(caja);
+const c=controles(root,'<label class="nota">Partículas N <select data-n><option>1000</option><option>20000</option><option selected>200000</option></select></label><label class="nota">Hilos por bloque <select data-h><option>32</option><option>128</option><option selected>256</option><option>1024</option></select></label><label class="nota">Ver partícula i <input type="number" min="0" value="1000" data-i style="width:110px;font-size:16px"></label>');
+const nota=texto(root);const cc=document.createElement('div');cc.className='calc';root.appendChild(cc);
+function dib(){const N=+c.querySelector('[data-n]').value,Hb=+c.querySelector('[data-h]').value,inp=c.querySelector('[data-i]');let i=Math.max(0,Math.min(N-1,Math.floor(+inp.value||0)));
+const B=Math.ceil(N/Hb),bi=Math.floor(i/Hb),ti=i%Hb,wp=Math.floor(ti/32),sob=B*Hb-N;
+const s=svg(caja,'0 0 680 155');el(s,'text',{x:20,y:20,'font-weight':600,fill:'var(--ink)'},'La grilla: '+B.toLocaleString('es-CO')+' bloques × '+Hb+' hilos = '+(B*Hb).toLocaleString('es-CO')+' hilos');
+const most=Math.min(B,10),bw=60;for(let b=0;b<most;b++){const real=b<5||most<10?b:(b===most-1?B-1:(b===5?-1:B-(most-b)));const x=20+b*64;
+if(real===-1){el(s,'text',{x:x+bw/2,y:80,'text-anchor':'middle','font-size':18,fill:'var(--mute)'},'…');continue}
+const hit=real===bi;el(s,'rect',{x,y:36,width:bw,height:90,rx:6,fill:hit?'#EF9F27':'#AFA9EC',opacity:hit?.5:.25,stroke:hit?'#BA7517':'#534AB7'});
+const nw=Math.min(Hb/32,8);for(let k=0;k<nw;k++)el(s,'rect',{x:x+6,y:44+k*(74/nw),width:bw-12,height:74/nw-3,rx:2,fill:hit&&k===Math.min(wp,nw-1)?'#D85A30':'var(--card)',stroke:'var(--line)'});
+el(s,'text',{x:x+bw/2,y:142,'text-anchor':'middle','font-size':11,fill:'var(--mute)'},'bloque '+real)}
+nota.textContent='Cada bloque se divide en warps de 32 hilos ('+Hb/32+' por bloque) que avanzan juntos; naranja = el warp de la partícula '+i+'. Hilos sobrantes en el último bloque: '+sob+' (no calculan: activo = hilo < n). La T4 tiene 40 multiprocesadores (SM) y reparte los bloques entre ellos.';
+cc.textContent='hilo = blockIdx.x × blockDim.x + threadIdx.x\n'+i+' = '+bi+' × '+Hb+' + '+ti+'      → bloque '+bi+', hilo '+ti+' dentro del bloque, warp '+wp}
+c.addEventListener('input',dib);c.addEventListener('change',dib);dib()};
+
+W.eps=root=>{const caja=document.createElement('div');root.appendChild(caja);
+const c=controles(root,'<label class="nota">Distancia d entre A y B <input type="range" min="-4" max="0" step="0.05" value="-1" data-d style="width:220px"> <b data-v></b></label>');
+const cc=document.createElement('div');cc.className='calc';root.appendChild(cc);const E=0.01,E2=E*E;
+const sin=d=>1/(d*d),con=d=>d/Math.pow(d*d+E2,1.5);
+function dib(){const lg=+c.querySelector('[data-d]').value,d=Math.pow(10,lg);c.querySelector('[data-v]').textContent=d<0.001?d.toExponential(1).replace('.',','):f3(d);
+const s=svg(caja,'0 0 680 300'),L=60,R=170,T0=20,B=40,W2=680-L-R,H=300-T0-B,X=v=>L+(Math.log10(v)+4)/4*W2,Y=v=>T0+H-(Math.log10(Math.max(v,1e-1))+1)/9*H;
+[1e-1,1,1e2,1e4,1e6,1e8].forEach(v=>{el(s,'line',{x1:L,y1:Y(v),x2:L+W2,y2:Y(v),stroke:'var(--line)'});el(s,'text',{x:L-8,y:Y(v)+4,'text-anchor':'end','font-size':11,fill:'var(--mute)'},v>=1e4?'10^'+Math.log10(v):String(v).replace('.',','))});
+[1e-4,1e-3,0.01,0.1,1].forEach(v=>el(s,'text',{x:X(v),y:T0+H+18,'text-anchor':'middle','font-size':11,fill:'var(--mute)'},String(v).replace('.',',')));
+el(s,'text',{x:L+W2/2,y:296,'text-anchor':'middle','font-size':12,fill:'var(--mute)'},'distancia d (escala logarítmica)');
+const curva=(f,col,dash)=>{const pts=[];for(let k=0;k<=200;k++){const v=Math.pow(10,-4+4*k/200),y=f(v);if(y<=1e8)pts.push(X(v)+','+Y(y))}el(s,'polyline',{points:pts.join(' '),fill:'none',stroke:col,'stroke-width':2.5,'stroke-dasharray':dash||'none'})};
+curva(sin,'#D85A30','6 4');curva(con,'#1D9E75');
+el(s,'line',{x1:X(E),y1:T0,x2:X(E),y2:T0+H,stroke:'var(--mute)','stroke-dasharray':'3 3'});el(s,'text',{x:X(E)+4,y:T0+12,'font-size':11,fill:'var(--mute)'},'d = ε');
+[[sin(d),'#D85A30'],[con(d),'#1D9E75']].forEach(([v,col])=>{if(v<=1e8)el(s,'circle',{cx:X(d),cy:Y(v),r:6,fill:col,stroke:'var(--card)','stroke-width':2})});
+el(s,'line',{x1:L+W2+16,y1:40,x2:L+W2+40,y2:40,stroke:'#D85A30','stroke-width':3,'stroke-dasharray':'6 4'});el(s,'text',{x:L+W2+46,y:44,'font-size':13,fill:'var(--ink)'},'sin ε: se dispara');
+el(s,'line',{x1:L+W2+16,y1:66,x2:L+W2+40,y2:66,stroke:'#1D9E75','stroke-width':3});el(s,'text',{x:L+W2+46,y:70,'font-size':13,fill:'var(--ink)'},'con ε: tiene techo');
+const fmt=v=>v>=1e5?v.toExponential(2).replace('.',','):miles(v);
+cc.textContent='Con masa 1 y d = '+(d<0.001?d.toExponential(1):f3(d))+':\nsin ε:  1 ÷ d²                  = '+fmt(sin(d))+'\ncon ε:  d ÷ (d² + ε²)^(3/2)      = '+fmt(con(d))+(d<E?'\n→ d es menor que ε: sin ε la fuerza sería '+Math.round(sin(d)/con(d)).toLocaleString('es-CO')+' veces más grande':'\n→ d es mayor que ε: las dos casi coinciden')}
+c.addEventListener('input',dib);dib()};
+
 W.pasos=root=>{const s=svg(root,'0 0 680 330'),mk=flechaDefs(s);
 const P=[['1. Ordenar','Morton: cercanas','quedan seguidas','#888780'],['2. Construir árbol','Cortar en 8 y','sumar masas','#7F77DD'],['3. Calcular fuerzas','Cada partícula','recorre el árbol','#D85A30'],['4. Mover','Leapfrog con','la aceleración','#1D9E75']];
 P.forEach((p,i)=>{const x=20+i*165;el(s,'rect',{x,y:30,width:145,height:120,rx:10,fill:p[3],opacity:.16,stroke:p[3]});el(s,'text',{x:x+72,y:62,'text-anchor':'middle','font-weight':600,fill:'var(--ink)'},p[0]);
@@ -694,6 +769,102 @@ orden_py:{f:'python_mp/barnes_hut.py',l:105,t:`def ordenar_por_morton(self, cent
     self.masas[:] = self.masas[orden]
     self.velocidades = self.velocidades[orden]
     self.identificadores = self.identificadores[orden]   # el ID real viaja con la partícula`},
+par_omp:{f:'c_openmp/arbol.c',l:154,t:`// cubo raíz (morton.c)
+#pragma omp parallel for reduction(min : min_x, min_y, min_z) reduction(max : max_x, max_y, max_z)
+// ordenar (morton.c): merge sort con tareas
+⟦#pragma omp task⟧  ordenar_mezclando(mitad izquierda);
+⟦#pragma omp task⟧  ordenar_mezclando(mitad derecha);
+#pragma omp taskwait
+// árbol (arbol.c): un subárbol grande = una tarea
+if (cantidad_hijo > UMBRAL_TAREA) {
+    ⟦#pragma omp task⟧
+    construir_nodo(arbol, particulas, …, primer_hijo + k, …);
+}
+#pragma omp critical      // reservar un bloque de nodos sin chocar
+// fuerzas (fuerzas.c)
+⟦#pragma omp for schedule(dynamic, BLOQUE_DINAMICO) nowait⟧
+// mover (barnes_hut.c)
+#pragma omp parallel for`},
+par_mpi:{f:'mpi/barnes_hut.c',l:83,t:`static double recalcular_aceleraciones(Simulacion *sim, …)
+{
+    ⟦calcular_cubo_raiz_global(…);⟧          // MPI_Allreduce de mínimos y máximos
+    ⟦repartir_particulas(…);⟧                // zonas por costo: MPI_Allgather + Alltoallv
+    construir_arbol_local(…);              // cada proceso con sus partículas
+    ⟦intercambiar_arboles_esenciales(…);⟧    // MPI_Alltoallv del árbol podado
+    calcular_aceleraciones(…);             // solo sus partículas
+    MPI_Barrier(MPI_COMM_WORLD);           // para medir el tiempo del más lento
+}`},
+par_py:{f:'python_mp/trabajadores.py',l:177,t:`def calcular_aceleraciones(self, paso, lado):
+    # el proceso principal construye el árbol (numpy) y lo publica
+    ⟦arbol = construir_arbol(particulas["codigos"], …, particulas["masas"], lado)⟧
+    ⟦self.publicar_arbol(arbol)⟧                     # memoria compartida
+    tareas = [... repartir_grupos(...) ...]         # tramos de 4 grupos de 16
+    ⟦respuestas = self.pool.map(calcular_tarea, tareas, chunksize=1)⟧   # solo las fuerzas
+
+# barnes_hut.py: ordenar y mover, en el principal
+orden = np.lexsort((codigos_finos, codigos))
+sim.posiciones[:] += sim.velocidades * dt`},
+par_cuda:{f:'cuda/barnes_hut_colab.ipynb',l:1,t:`// todo en la GPU: un kernel por fase, un hilo por partícula
+thrust::transform_reduce(thrust::device, …);                 // cubo raíz
+calcular_codigos<<<bloques, hilos>>>(…);                     // Morton
+⟦thrust::sort_by_key(thrust::device, codigos, codigos + n, indices);⟧   // ordenar
+crear_nodos<<<bloques, hilos>>>(…);                          // árbol, nivel por nivel
+atomicAdd(&arbol.num_hijos[padre], 1);
+⟦recorrer_arbol<<<bloques_para(n, hilos), hilos>>>(…);⟧       // fuerzas
+media_patada<<<bloques, hilos>>>(…);  deriva<<<bloques, hilos>>>(…);   // mover`},
+mem_omp:{f:'c_openmp/fuerzas.c',l:83,t:`// Sin cláusulas, en OpenMP todo lo declarado FUERA del ciclo es compartido:
+// arbol y particulas son los mismos para todos los hilos.
+#pragma omp for schedule(dynamic, BLOQUE_DINAMICO) nowait
+for (int i = 0; i < particulas->cantidad; i++)
+    fuerza_sobre_particula(arbol, particulas, i, theta, epsilon2);
+
+static void fuerza_sobre_particula(const Arbol *arbol, Particulas *particulas, int i, …)
+{
+    ⟦Acumulado acumulado = {{0.0, 0.0, 0.0}, 0.0, 0};⟧    // declarada dentro: privada del hilo
+    recorrer_arbol(arbol, 0, particulas, i, theta, epsilon2, &acumulado);  // solo lee el árbol
+    ⟦particulas->aceleraciones[i] = acumulado.aceleracion;⟧   // escribe en memoria compartida, casilla i
+}`},
+mem_mpi:{f:'mpi/esencial.c',l:163,t:`// Cada proceso tiene su propia memoria: lo que necesita de otro, se lo pide.
+MPI_Alltoall(bytes_a_enviar, 1, MPI_INT, bytes_recibidos, 1, MPI_INT, MPI_COMM_WORLD);   // cuánto
+char *recibido = reservar_memoria(total_recibido > 0 ? total_recibido : 1, 1);           // espacio propio
+⟦MPI_Alltoallv(envio, bytes_a_enviar, desplazamiento_envio, MPI_BYTE,⟧
+              ⟦recibido, bytes_recibidos, desplazamiento_recibido, MPI_BYTE, MPI_COMM_WORLD);⟧ // copia`},
+mem_py:{f:'python_mp/memoria_compartida.py',l:29,t:`@classmethod
+def crear(cls, formas):          # el proceso principal crea los bloques
+    for nombre, (forma, tipo) in formas.items():
+        ⟦bloque = shared_memory.SharedMemory(create=True, size=tamano)⟧
+        ⟦arreglo = np.ndarray(forma, dtype=tipo, buffer=bloque.buf)⟧   # tabla numpy sobre ese bloque
+        descripcion[nombre] = (bloque.name, forma, tipo.str)            # nombre para encontrarlo
+
+@classmethod
+def conectar(cls, descripcion):  # cada trabajador se conecta por nombre, sin copiar
+    ⟦bloque = shared_memory.SharedMemory(name=nombre_bloque, **OPCIONES_AL_CONECTAR)⟧`},
+mem_cuda:{f:'cuda/barnes_hut_colab.ipynb',l:1,t:`// float4 = x, y, z, masa juntos: una sola lectura de memoria por partícula
+particulas.posicion_masa = ⟦reservar_en_gpu<float4>(cantidad)⟧;    // cudaMalloc
+
+// una vez al inicio: del PC a la GPU
+⟦REVISAR(cudaMemcpy(sim.particulas.posicion_masa, posiciones_masas.data(), n * sizeof(float4),⟧
+                   ⟦cudaMemcpyHostToDevice));⟧
+
+// dentro del kernel, cada hilo usa sus registros (su "libreta")
+float3 aceleracion = make_float3(0.0f, 0.0f, 0.0f);`},
+grilla_cuda:{f:'cuda/barnes_hut_colab.ipynb',l:1,t:`HILOS_POR_BLOQUE = 256           # celda 2, múltiplo de 32
+
+static int bloques_para(int cantidad, int hilos_por_bloque)
+{
+    ⟦return (cantidad + hilos_por_bloque - 1) / hilos_por_bloque;⟧   // división hacia arriba
+}
+
+⟦recorrer_arbol<<<bloques_para(n, hilos), hilos>>>(*arbol, *particulas, …);⟧   // lanzar la grilla
+
+__global__ void recorrer_arbol(Arbol arbol, Particulas particulas, …)
+{
+    ⟦int hilo = blockIdx.x * blockDim.x + threadIdx.x;⟧   // número global del hilo
+    int n = particulas.cantidad;
+    ⟦bool activo = hilo < n;⟧                             // los sobrantes no calculan
+    int i = activo ? particula_del_hilo(hilo, n) : SIN_NODO;   // hoy: i = hilo
+    …
+}`},
 atraccion_c:{f:'c_openmp/fuerzas.c',l:33,t:`static void sumar_atraccion(Vector3 posicion, Vector3 fuente, double masa,
                             double epsilon2, Acumulado *acumulado)
 {
@@ -711,21 +882,22 @@ atraccion_c:{f:'c_openmp/fuerzas.c',l:33,t:`static void sumar_atraccion(Vector3 
     acumulado->interacciones++;
 }`},
 atraccion_py:{f:'python_mp/fuerzas.py',l:62,t:`def fuerzas_de_grupo(arbol, posiciones, masas, primera, ultima, theta, epsilon2):
-    grupo = posiciones[primera:ultima]          # 16 partículas a la vez
+    grupo = posiciones[primera:ultima]          # 16 partículas "A" a la vez
+    # recorre el árbol UNA vez para todo el grupo: qué cubos agrupa y qué partículas usa exactas
     celdas, particulas = lista_de_interaccion(arbol, grupo.min(axis=0), grupo.max(axis=0), theta)
-    fuentes = np.concatenate((arbol.centro_de_masa[celdas], posiciones[particulas]))
+    fuentes = np.concatenate((arbol.centro_de_masa[celdas], posiciones[particulas]))   # los "B"
     masas_fuente = np.concatenate((arbol.masa[celdas], masas[particulas]))
 
-    ⟦dx = fuentes[:, 0] - grupo[:, 0, None]⟧     # matriz grupo × fuentes
-    dy = fuentes[:, 1] - grupo[:, 1, None]
-    dz = fuentes[:, 2] - grupo[:, 2, None]
-    ⟦inversa = 1.0 / np.sqrt(dx * dx + dy * dy + dz * dz + epsilon2)⟧
+    ⟦dx = fuentes[:, 0] - grupo[:, 0, None]⟧     # matriz 16 × fuentes: hacia dónde (x)
+    dy = fuentes[:, 1] - grupo[:, 1, None]      # (y)
+    dz = fuentes[:, 2] - grupo[:, 2, None]      # (z)
+    ⟦inversa = 1.0 / np.sqrt(dx * dx + dy * dy + dz * dz + epsilon2)⟧   # 1 / d  (con ε)
     …
-    ⟦peso = masas_fuente * (inversa * inversa * inversa)⟧   # masa ÷ d³
+    ⟦peso = masas_fuente * (inversa * inversa * inversa)⟧   # fuerza = m ÷ d³
     aceleraciones = np.column_stack((
-        ⟦np.einsum("gk,gk->g", peso, dx)⟧,             # suma de jalones en x
-        np.einsum("gk,gk->g", peso, dy),
-        np.einsum("gk,gk->g", peso, dz),
+        ⟦np.einsum("gk,gk->g", peso, dx)⟧,      # suma de jalones en x para cada A
+        np.einsum("gk,gk->g", peso, dy),       # en y
+        np.einsum("gk,gk->g", peso, dz),       # en z
     ))`},
 eps_c:{f:'c_openmp/fuerzas.c',l:38,t:`// en sumar_atraccion (fuerzas.c)
 double distancia2 = dx * dx + dy * dy + dz * dz ⟦+ epsilon2⟧;
@@ -738,36 +910,38 @@ inversa = 1.0 / np.sqrt(dx * dx + dy * dy + dz * dz ⟦+ epsilon2⟧)
 
 # en barnes_hut.py
 parser.add_argument("--epsilon", type=float, ⟦default=0.01⟧)`},
-morton_c:{f:'c_openmp/morton.c',l:60,t:`/* rebanadas(): en qué casilla de la cuadrícula de 2^21 cae la coordenada */
-double posicion = (coordenada - esquina) * escala;
-/* La partícula que está justo en el borde superior daría 2^21. */
-*gruesa = posicion >= ultima ? ultima : ⟦(uint32_t)posicion⟧;   // se trunca hacia abajo
+morton_c:{f:'c_openmp/morton.c',l:60,t:`/* rebanadas(): en qué casilla de la cuadrícula (2^21 por eje) cae la coordenada */
+double posicion = (coordenada - esquina) * escala;    // escala = 2^21 ÷ lado: pasa de metros a casillas
+// ej. con 4 casillas: x = 0,6 → 2,4   ·   x = 0,5 (en la línea) → 2,0
+*gruesa = posicion >= ultima ? ultima               // si cae justo en el borde final, última casilla
+                             : ⟦(uint32_t)posicion⟧;   // quitar decimales: 2,4 → 2 y 2,0 → 2 (bits 10)
+// el primer bit (1 = mitad de arriba) ya decide el empate: 2,0 va arriba
 
-/* intercalar_bits(): ... z1 y1 x1 z0 y0 x0 — cada 3 bits, un hijo de 8 */
+/* intercalar_bits(): mezcla los bits de x, y, z → ... z1 y1 x1 z0 y0 x0 */
 static uint64_t intercalar_bits(uint32_t x, uint32_t y, uint32_t z)
 {
     uint64_t codigo = 0;
-    for (int b = 0; b < BITS_POR_EJE; b++) {
-        ⟦codigo |= (uint64_t)((x >> b) & 1) << (3 * b);⟧
-        codigo |= (uint64_t)((y >> b) & 1) << (3 * b + 1);
-        codigo |= (uint64_t)((z >> b) & 1) << (3 * b + 2);
+    for (int b = 0; b < BITS_POR_EJE; b++) {             // un bit de cada eje por vuelta
+        ⟦codigo |= (uint64_t)((x >> b) & 1) << (3 * b);⟧     // bit b de x → posición 3b
+        codigo |= (uint64_t)((y >> b) & 1) << (3 * b + 1); // bit b de y → posición 3b+1
+        codigo |= (uint64_t)((z >> b) & 1) << (3 * b + 2); // bit b de z → posición 3b+2
     }
-    return codigo;
+    return codigo;   // cada grupo de 3 bits = en cuál de los 8 hijos cae en ese nivel
 }`},
-morton_py:{f:'python_mp/arbol.py',l:50,t:`def intercalar_bits(rebanadas):
-    """Resultado: ... z1 y1 x1 z0 y0 x0. Cada grupo de tres bits es un
-    octante, empezando por la raíz en los bits más altos."""
-    codigos = np.zeros(len(rebanadas), dtype=np.int64)
-    for bit in range(BITS_POR_EJE):
-        for eje in range(3):
-            ⟦codigos |= ((rebanadas[:, eje] >> bit) & 1) << (3 * bit + eje)⟧
-    return codigos
+morton_py:{f:'python_mp/arbol.py',l:50,t:`def codigos_morton(posiciones, centro, lado):
+    rebanadas_por_eje = 1 << BITS_POR_EJE              # 2^21 casillas por eje
+    esquina = centro - lado / 2                         # esquina mínima del cubo raíz
+    escala = rebanadas_por_eje / lado                   # de coordenadas a casillas
+    posicion = np.maximum((posiciones - esquina) * escala, 0.0)    # las 200 000 a la vez
+    ⟦gruesas = np.minimum(posicion.astype(np.int64), rebanadas_por_eje - 1)⟧  # quitar decimales
+    return intercalar_bits(gruesas), …
 
-def codigos_morton(posiciones, centro, lado):
-    rebanadas_por_eje = 1 << BITS_POR_EJE
-    esquina = centro - lado / 2
-    posicion = np.maximum((posiciones - esquina) * escala, 0.0)
-    ⟦gruesas = np.minimum(posicion.astype(np.int64), rebanadas_por_eje - 1)⟧`},
+def intercalar_bits(rebanadas):
+    codigos = np.zeros(len(rebanadas), dtype=np.int64)
+    for bit in range(BITS_POR_EJE):                      # bit 0, 1, … 20
+        for eje in range(3):                             # x, y, z
+            ⟦codigos |= ((rebanadas[:, eje] >> bit) & 1) << (3 * bit + eje)⟧   # igual que en C
+    return codigos`},
 masas_c:{f:'c_openmp/arbol.c',l:98,t:`static void sumar_masas_de_hijos(Nodo *nodo, const Nodo *nodos)
 {
     double masa = 0.0;
@@ -784,39 +958,37 @@ masas_c:{f:'c_openmp/arbol.c',l:98,t:`static void sumar_masas_de_hijos(Nodo *nod
         ⟦nodo->centro_de_masa = (Vector3){momento.x / masa, momento.y / masa, momento.z / masa};⟧
     }
 }`},
-masas_py:{f:'python_mp/arbol.py',l:151,t:`# Masa y momento (Σ m·x) de un tramo de partículas como diferencia de
-# sumas acumuladas: una resta por nodo en lugar de un ciclo.
-⟦masa_acumulada = np.concatenate(([0.0], np.cumsum(masas)))⟧
-momento_acumulado = np.vstack((np.zeros((1, 3)), np.cumsum(masas[:, None] * posiciones, axis=0)))
-fin = inicio + cantidad
-⟦masa = masa_acumulada[fin] - masa_acumulada[inicio]⟧
-masa_segura = np.where(masa > 0, masa, 1.0)
-⟦centro_de_masa = (momento_acumulado[fin] - momento_acumulado[inicio]) / masa_segura[:, None]⟧`},
+masas_py:{f:'python_mp/arbol.py',l:151,t:`# Python no recorre hijos: las partículas de un nodo son un tramo seguido de la
+# lista (orden Morton), así que su masa es "suma hasta el final − suma hasta el inicio".
+⟦masa_acumulada = np.concatenate(([0.0], np.cumsum(masas)))⟧      # [0, m1, m1+m2, m1+m2+m3, …]
+momento_acumulado = np.vstack((np.zeros((1, 3)), np.cumsum(masas[:, None] * posiciones, axis=0)))  # Σ m·x
+fin = inicio + cantidad                                             # tramo de cada nodo
+⟦masa = masa_acumulada[fin] - masa_acumulada[inicio]⟧                # M del nodo (una resta)
+masa_segura = np.where(masa > 0, masa, 1.0)                         # evitar dividir por 0
+⟦centro_de_masa = (momento_acumulado[fin] - momento_acumulado[inicio]) / masa_segura[:, None]⟧  # Σ m·x ÷ M`},
 nodo_c:{f:'c_openmp/arbol.h',l:15,t:`typedef struct {
-    Vector3 centro;            /* centro geométrico del cubo */
-    double mitad_lado;
-    ⟦double masa;⟧
-    ⟦Vector3 centro_de_masa;⟧
-    int primer_hijo;           /* los 8 hijos están seguidos desde aquí; SIN_HIJOS si es hoja */
-    int primera_particula;
+    Vector3 centro;            // centro geométrico del cubo (el punto medio)
+    double mitad_lado;         // la mitad del lado: s = 2 × mitad_lado
+    ⟦double masa;⟧               // masa total de lo que hay adentro
+    ⟦Vector3 centro_de_masa;⟧    // dónde se pone la "partícula gorda"
+    int primer_hijo;           // los 8 hijos están seguidos desde aquí; SIN_HIJOS si es hoja
+    int primera_particula;     // sus partículas: un tramo seguido de la lista (Morton)
     int num_particulas;
 } Nodo;
 
-/* Arreglo plano de nodos; el nodo 0 es la raíz. */
-typedef struct {
-    Nodo *nodos;
+typedef struct {               // el árbol completo es un arreglo plano
+    Nodo *nodos;               // nodos[0] es la raíz
     int num_nodos;
     …
 } Arbol;`},
 nodo_py:{f:'python_mp/arbol.py',l:22,t:`class Arbol:
-    """El nodo 0 es la raíz. Solo existen los nodos con partículas.
-    Hijos del nodo k: primer_hijo[k] .. primer_hijo[k] + num_hijos[k] - 1"""
-    tamano: np.ndarray            # lado del cubo de la celda
-    ⟦masa: np.ndarray⟧
-    ⟦centro_de_masa: np.ndarray⟧    # forma (num_nodos, 3)
-    primer_hijo: np.ndarray
-    num_hijos: np.ndarray
-    primera_particula: np.ndarray
+    """El nodo 0 es la raíz. Cada campo es una columna: el nodo k es la fila k."""
+    tamano: np.ndarray            # lado del cubo (s) de cada nodo
+    ⟦masa: np.ndarray⟧              # masa total de cada nodo
+    ⟦centro_de_masa: np.ndarray⟧    # forma (num_nodos, 3): x, y, z
+    primer_hijo: np.ndarray       # dónde empiezan sus hijos
+    num_hijos: np.ndarray         # 0 si es hoja
+    primera_particula: np.ndarray # sus partículas: un tramo de la lista
     num_particulas: np.ndarray`},
 criterio_c:{f:'c_openmp/fuerzas.c',l:25,t:`/* Enunciado: tamaño / distancia < θ. Se compara con cuadrados para no sacar
  * una raíz por cada celda visitada. Con θ = 0 nunca se cumple: suma directa. */
@@ -835,11 +1007,12 @@ for (int k = 0; k < 8; k++) {
     ⟦recorrer_arbol(arbol, nodo->primer_hijo + k, particulas, i, theta, epsilon2, acumulado);⟧  // abro
 }`},
 criterio_py:{f:'python_mp/fuerzas.py',l:30,t:`def celdas_suficientemente_lejanas(arbol, nodos, caja_minima, caja_maxima, theta):
-    centros = arbol.centro_de_masa[nodos]
-    # distancia al punto más cercano de la caja del grupo
+    # Python decide para un GRUPO de 16 partículas a la vez, no para una sola
+    centros = arbol.centro_de_masa[nodos]                       # centro de masa de cada cubo
+    # distancia de cada centro al punto MÁS CERCANO de la caja que encierra al grupo
     separacion = np.maximum(caja_minima - centros, 0.0) + np.maximum(centros - caja_maxima, 0.0)
-    distancia2 = np.einsum("ij,ij->i", separacion, separacion)
-    ⟦return arbol.tamano[nodos] ** 2 < theta**2 * distancia2⟧`},
+    distancia2 = np.einsum("ij,ij->i", separacion, separacion)  # d² = dx² + dy² + dz²
+    ⟦return arbol.tamano[nodos] ** 2 < theta**2 * distancia2⟧     # s² < θ²·d²  → True = agrupo`},
 recorrer_c:{f:'c_openmp/fuerzas.c',l:49,t:`static void recorrer_arbol(const Arbol *arbol, int indice_nodo, const Particulas *particulas,
                            int i, double theta, double epsilon2, Acumulado *acumulado)
 {
@@ -987,11 +1160,11 @@ def energia_total(self):
 };
 const REPO='https://github.com/MiguelUcaldas/barnes-hut-paralelo/blob/main/';
 let cfg={modo:'github',distro:'Ubuntu',ruta:'/home/USUARIO/barnes-hut-paralelo'};try{Object.assign(cfg,JSON.parse(localStorage.getItem('bh-cfg')||'{}'))}catch(e){}
-const enlace=c=>cfg.modo==='vscode'?'vscode://vscode-remote/wsl+'+encodeURIComponent(cfg.distro)+cfg.ruta.replace(/\/$/,'')+'/'+c.f+':'+c.l:REPO+c.f+'#L'+c.l;
+const enlace=c=>c.f.endsWith('.ipynb')?REPO+c.f:cfg.modo==='vscode'?'vscode://vscode-remote/wsl+'+encodeURIComponent(cfg.distro)+cfg.ruta.replace(/\/$/,'')+'/'+c.f+':'+c.l:REPO+c.f+'#L'+c.l;
 function pintarCodigo(){document.querySelectorAll('.cod[data-c]').forEach(box=>{const c=CODIGO[box.dataset.c];if(!c)return;
-const lang=c.f.endsWith('.py')?'Python':c.f.startsWith('mpi')?'C con MPI':'C con OpenMP';
+const lang=c.f.endsWith('.py')?'Python':c.f.endsWith('.ipynb')?'CUDA (notebook)':c.f.startsWith('mpi')?'C con MPI':'C con OpenMP';
 const cuerpo=esc(c.t).replace(/⟦/g,'<mark>').replace(/⟧/g,'</mark>');
-box.innerHTML='<header><span><b>'+lang+'</b> · <span class="mono">'+esc(c.f)+':'+c.l+'</span></span><a class="abrir" href="'+esc(enlace(c))+'" target="_blank" rel="noopener">abrir en el proyecto ↗</a></header><pre><code>'+cuerpo+'</code></pre>'})}
+box.innerHTML='<header><span><b>'+lang+'</b> · <span class="mono">'+esc(c.f)+(c.f.endsWith('.ipynb')?' (celda 5)':':'+c.l)+'</span></span><a class="abrir" href="'+esc(enlace(c))+'" target="_blank" rel="noopener">abrir en el proyecto ↗</a></header><pre><code>'+cuerpo+'</code></pre>'})}
 pintarCodigo();
 
 /* deck */

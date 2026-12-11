@@ -29,6 +29,7 @@ from arbol import calcular_cubo_raiz, codigos_morton
 from medicion import (TiemposPorFase, agregar_fila_csv, imprimir_encabezado_pasos, imprimir_energia,
                       imprimir_entorno, imprimir_paso, imprimir_resumen)
 from trabajadores import EquipoDeTrabajadores
+from trayectoria import Trayectoria
 
 
 def leer_configuracion():
@@ -51,6 +52,8 @@ def leer_configuracion():
                         help="imprimir la energía cada K pasos (0 = solo inicio y final)")
     parser.add_argument("--guardar-aceleraciones", help="aceleraciones del estado inicial, para verificar.py")
     parser.add_argument("--guardar-final", help="estado final, para verificar.py")
+    parser.add_argument("--guardar-trayectoria", help="posiciones en cada cuadro, para comun/visualizar.py")
+    parser.add_argument("--cada-cuadro", type=int, default=1, help="guardar un cuadro cada K pasos")
     parser.add_argument("--distribucion", help="nombre para el CSV (por defecto, sale del archivo)")
     parser.add_argument("--csv", default="resultados/mediciones.csv")
     config = parser.parse_args()
@@ -59,6 +62,8 @@ def leer_configuracion():
         parser.error("pasos >= 0, dt > 0, theta >= 0 y epsilon >= 0")
     if config.trabajadores < 1 or config.tamano_grupo < 1:
         parser.error("--trabajadores y --tamano-grupo deben ser 1 o más")
+    if config.cada_cuadro < 1:
+        parser.error("--cada-cuadro debe ser 1 o más")
     if config.estrategia == "copia" and config.reparto == "dinamico":
         parser.error("con --estrategia copia el árbol viaja dentro de cada tarea; con reparto dinámico "
                      "serían cientos de copias por paso. Use --reparto estatico o costo")
@@ -174,14 +179,26 @@ def ejecutar(sim, config, version):
         np.savetxt(config.guardar_aceleraciones, sim.en_orden_del_archivo(sim.aceleraciones), fmt="%.10g")
     energia_inicial = sim.energia_total()
 
+    # Escribir los cuadros queda fuera de avanzar_un_paso: no entra en los
+    # tiempos que se miden.
+    trayectoria = None
+    if config.guardar_trayectoria:
+        trayectoria = Trayectoria(config.guardar_trayectoria, sim.en_orden_del_archivo(sim.masas))
+        trayectoria.escribir_cuadro(0, sim.en_orden_del_archivo(sim.posiciones))
+
     acumulado = TiemposPorFase()
     imprimir_encabezado_pasos()
     for paso in range(1, config.pasos + 1):
         tiempos = avanzar_un_paso(sim, config, paso)
         acumulado.sumar(tiempos)
         imprimir_paso(paso, tiempos)
+        if trayectoria and paso % config.cada_cuadro == 0:
+            trayectoria.escribir_cuadro(paso, sim.en_orden_del_archivo(sim.posiciones))
         if config.cada_energia > 0 and paso % config.cada_energia == 0:
             imprimir_energia(paso, sim.energia_total(), energia_inicial)
+
+    if trayectoria:
+        trayectoria.cerrar()
 
     energia_final = sim.energia_total()
     imprimir_resumen(acumulado, config.pasos, energia_inicial, energia_final, config.estrategia)

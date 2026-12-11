@@ -2,6 +2,7 @@
 
 #include <mpi.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -152,5 +153,56 @@ void escribir_estado_global(const char *ruta, const ParticulasLocales *particula
         fprintf(archivo, "%.10g %.10g %.10g %.10g %.10g %.10g %.10g\n", x.x, x.y, x.z, v.x, v.y, v.z, todas[i].masa);
     }
     fclose(archivo);
+    free(todas);
+}
+
+static void escribir_o_abortar(const void *datos, size_t tamano, size_t cantidad, FILE *archivo)
+{
+    if (fwrite(datos, tamano, cantidad, archivo) != cantidad) {
+        abortar("no se pudo escribir", "la trayectoria (¿disco lleno?)");
+    }
+}
+
+FILE *abrir_trayectoria(const char *ruta, const ParticulasLocales *particulas, int total)
+{
+    Particula *todas = reunir_en_raiz(particulas, total);
+    if (todas == NULL) {
+        return NULL;
+    }
+    FILE *archivo = fopen(ruta, "wb");
+    if (archivo == NULL) {
+        abortar("no se pudo escribir", ruta);
+    }
+    float *masas = reservar_memoria(total, sizeof(float));
+    for (int i = 0; i < total; i++) {
+        masas[i] = (float)todas[i].masa;
+    }
+    int32_t cantidad = total;
+    escribir_o_abortar("BHT1", 1, 4, archivo);
+    escribir_o_abortar(&cantidad, sizeof cantidad, 1, archivo);
+    escribir_o_abortar(masas, sizeof(float), total, archivo);
+    free(masas);
+    free(todas);
+    return archivo;
+}
+
+void escribir_cuadro(FILE *archivo, int paso, const ParticulasLocales *particulas, int total)
+{
+    /* reunir_en_raiz ya las entrega en el orden del archivo de entrada, así
+     * que la partícula k es la misma en todos los cuadros. */
+    Particula *todas = reunir_en_raiz(particulas, total);
+    if (todas == NULL) {
+        return;
+    }
+    float *cuadro = reservar_memoria(3 * (size_t)total, sizeof(float));
+    for (int i = 0; i < total; i++) {
+        cuadro[3 * (size_t)i + 0] = (float)todas[i].posicion.x;
+        cuadro[3 * (size_t)i + 1] = (float)todas[i].posicion.y;
+        cuadro[3 * (size_t)i + 2] = (float)todas[i].posicion.z;
+    }
+    int32_t numero_de_paso = paso;
+    escribir_o_abortar(&numero_de_paso, sizeof numero_de_paso, 1, archivo);
+    escribir_o_abortar(cuadro, sizeof(float), 3 * (size_t)total, archivo);
+    free(cuadro);
     free(todas);
 }

@@ -93,17 +93,6 @@ c_openmp/bin/barnes_hut --ayuda
 
 Opciones: `--entrada`, `--pasos`, `--dt`, `--theta`, `--epsilon`, `--hilos N`, `--reparto estatico|dinamico|costo`, `--cada-energia K`, `--guardar-aceleraciones f`, `--guardar-final f`, `--guardar-trayectoria f`, `--cada-cuadro K`, `--distribucion nombre`, `--csv f`. Con `--hilos 1` es la versión secuencial de referencia. En el CSV la versión aparece como `c_openmp_<reparto>`.
 
-**Animación.** `--guardar-trayectoria` escribe las posiciones (binario, formato en `c_openmp/trayectoria.h`) del estado inicial y luego cada `--cada-cuadro` pasos. Escribirlas no entra en los tiempos medidos. `comun/visualizar.py` las anima:
-
-```bash
-c_openmp/bin/barnes_hut --entrada datos/dos_cumulos_2000.txt --pasos 400 --dt 0.005 \
-    --guardar-trayectoria resultados/salidas/choque.bht --cada-cuadro 5
-python comun/visualizar.py resultados/salidas/choque.bht                                    # ventana 3D
-python comun/visualizar.py resultados/salidas/choque.bht --proyeccion xy --salida choque.gif  # GIF (o .mp4 con ffmpeg)
-```
-
-El programa en C se ejecuta en WSL; el visualizador necesita `numpy` y `matplotlib` (`requirements.txt`) y puede correr donde estén instalados. En Windows se usa `python`; en WSL, dentro de un entorno virtual (`python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`). El archivo de trayectoria sirve en ambos lados porque está en la misma carpeta. La ventana interactiva en WSL requiere WSLg; un GIF funciona siempre.
-
 ### MPI (`mpi/`)
 
 ```bash
@@ -114,7 +103,7 @@ mpirun --use-hwthread-cpus -np 12 mpi/bin/barnes_hut --entrada ...    # de 7 a 1
 mpirun --oversubscribe -np 16 mpi/bin/barnes_hut --entrada ...        # más de 12 procesos
 ```
 
-Opciones: `--entrada`, `--pasos`, `--dt`, `--theta`, `--epsilon`, `--particion volumen|cantidad|costo`, `--cada-energia K`, `--guardar-aceleraciones f`, `--guardar-final f`, `--distribucion nombre`, `--csv f`. El número de procesos lo da `mpirun -np`. En el CSV la versión aparece como `mpi_<particion>`; `t_construccion` incluye el árbol esencial y `t_ordenamiento` incluye el reparto de partículas entre procesos.
+Opciones: `--entrada`, `--pasos`, `--dt`, `--theta`, `--epsilon`, `--particion volumen|cantidad|costo`, `--cada-energia K`, `--guardar-aceleraciones f`, `--guardar-final f`, `--guardar-trayectoria f`, `--cada-cuadro K`, `--distribucion nombre`, `--csv f`. El número de procesos lo da `mpirun -np`. En el CSV la versión aparece como `mpi_<particion>`; `t_construccion` incluye el árbol esencial y `t_ordenamiento` incluye el reparto de partículas entre procesos.
 
 ### CUDA (`cuda/`, en Google Colab)
 
@@ -129,7 +118,93 @@ Los parámetros están en la celda 2. El criterio de apertura, la asignación de
 .venv/bin/python python_mp/barnes_hut.py --ayuda
 ```
 
-Opciones: `--entrada`, `--pasos`, `--dt`, `--theta`, `--epsilon`, `--trabajadores N`, `--estrategia compartida|local|copia` (cómo llega el árbol a los procesos), `--reparto estatico|dinamico|costo`, `--tamano-grupo G`, `--cada-energia K`, `--guardar-aceleraciones f`, `--guardar-final f`, `--distribucion nombre`, `--csv f`. En el CSV la versión aparece como `python_<estrategia>_<reparto>`.
+Opciones: `--entrada`, `--pasos`, `--dt`, `--theta`, `--epsilon`, `--trabajadores N`, `--estrategia compartida|local|copia` (cómo llega el árbol a los procesos), `--reparto estatico|dinamico|costo`, `--tamano-grupo G`, `--cada-energia K`, `--guardar-aceleraciones f`, `--guardar-final f`, `--guardar-trayectoria f`, `--cada-cuadro K`, `--distribucion nombre`, `--csv f`. En el CSV la versión aparece como `python_<estrategia>_<reparto>`.
+
+## Simulación (animación)
+
+Las versiones C/OpenMP, MPI y Python pueden guardar el movimiento de las partículas y `comun/visualizar.py` lo anima. Son dos pasos: **simular** (guarda un archivo `.bht`) y **visualizar** (lo dibuja).
+
+- `--guardar-trayectoria archivo.bht` guarda las posiciones del estado inicial y de los pasos siguientes.
+- `--cada-cuadro K` guarda un cuadro cada K pasos.
+
+Escribir los cuadros no entra en los tiempos medidos. El formato del archivo está en `c_openmp/trayectoria.h` y es el mismo en las tres versiones.
+
+### 0. Preparar (una sola vez)
+
+En WSL, desde la raíz del repositorio:
+
+```bash
+sudo apt install build-essential openmpi-bin libopenmpi-dev python3-venv
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+mkdir -p resultados/salidas
+```
+
+### 1. Simular
+
+Se ejecuta **una** de estas tres, según la versión que se quiera mostrar. Hay que esperar a que termine antes de visualizar.
+
+**C con OpenMP:**
+
+```bash
+make -C c_openmp
+c_openmp/bin/barnes_hut --entrada datos/dos_cumulos_2000.txt --pasos 400 --dt 0.005 \
+    --guardar-trayectoria resultados/salidas/openmp.bht --cada-cuadro 5
+```
+
+**MPI:**
+
+```bash
+make -C mpi
+mpirun -np 6 mpi/bin/barnes_hut --entrada datos/dos_cumulos_2000.txt --pasos 400 --dt 0.005 \
+    --guardar-trayectoria resultados/salidas/mpi.bht --cada-cuadro 5
+```
+
+**Python con multiprocessing:**
+
+```bash
+.venv/bin/python python_mp/barnes_hut.py --entrada datos/dos_cumulos_2000.txt --pasos 400 --dt 0.005 \
+    --trabajadores 6 --guardar-trayectoria resultados/salidas/python.bht --cada-cuadro 5
+```
+
+### 2. Visualizar
+
+El mismo comando sirve para las tres; solo cambia el archivo (`openmp.bht`, `mpi.bht` o `python.bht`).
+
+En WSL:
+
+```bash
+.venv/bin/python comun/visualizar.py resultados/salidas/openmp.bht
+```
+
+En PowerShell (con `numpy` y `matplotlib` instalados en Windows):
+
+```powershell
+python comun\visualizar.py resultados\salidas\openmp.bht
+```
+
+Opciones del visualizador:
+
+| Opción | Para qué |
+|---|---|
+| `--proyeccion xy` | vista plana en 2D (también `xz`, `yz`; por defecto `3d`) |
+| `--salida choque.gif` | guarda un GIF (o `.mp4` con ffmpeg) en vez de abrir una ventana |
+| `--max-particulas 5000` | dibuja solo una muestra; útil con archivos grandes |
+| `--fps 30` | cuadros por segundo |
+
+La ventana en WSL requiere WSLg; un GIF funciona siempre.
+
+### Otras distribuciones y tamaños
+
+Se cambia `--entrada` por `datos/uniforme_2000.txt` o `datos/concentrada_2000.txt`. Para archivos grandes (ver [Generar las partículas](#generar-las-partículas)) conviene simular menos pasos y dibujar una muestra:
+
+```bash
+c_openmp/bin/barnes_hut --entrada datos/grandes/dos_cumulos_200000.txt --pasos 200 --dt 0.005 \
+    --guardar-trayectoria resultados/salidas/grande.bht --cada-cuadro 5
+.venv/bin/python comun/visualizar.py resultados/salidas/grande.bht --max-particulas 5000
+```
+
+La versión en Python es mucho más lenta que las de C: para animarla se recomiendan los archivos de 2.000 partículas.
 
 ## Mediciones y gráficas
 

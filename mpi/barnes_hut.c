@@ -196,6 +196,16 @@ int main(int argc, char **argv)
     }
     double energia_inicial = energia_total(&sim);
 
+    /* Escribir los cuadros queda fuera de avanzar_un_paso: no entra en los
+     * tiempos que se miden. La barrera evita que la espera mientras el
+     * proceso 0 escribe se cuente en el paso siguiente. */
+    FILE *trayectoria = NULL;
+    if (config.guardar_trayectoria != NULL) {
+        trayectoria = abrir_trayectoria(config.guardar_trayectoria, &sim.particulas, sim.total);
+        escribir_cuadro(trayectoria, 0, &sim.particulas, sim.total);
+        MPI_Barrier(MPI_COMM_WORLD);
+    }
+
     TiemposPorFase acumulado = {0};
     if (sim.rango == 0) {
         imprimir_encabezado_pasos();
@@ -207,6 +217,10 @@ int main(int argc, char **argv)
         if (sim.rango == 0) {
             sumar_tiempos(&acumulado, tiempos);
             imprimir_paso(paso, tiempos);
+        }
+        if (config.guardar_trayectoria != NULL && paso % config.cada_cuadro == 0) {
+            escribir_cuadro(trayectoria, paso, &sim.particulas, sim.total);
+            MPI_Barrier(MPI_COMM_WORLD);
         }
         if (config.cada_energia > 0 && paso % config.cada_energia == 0) {
             double energia = energia_total(&sim);
@@ -228,6 +242,9 @@ int main(int argc, char **argv)
         escribir_estado_global(config.guardar_final, &sim.particulas, sim.total);
     }
 
+    if (trayectoria != NULL) {
+        fclose(trayectoria);
+    }
     liberar_intercambio(&sim.intercambio);
     liberar_arbol(&sim.arbol);
     free(sim.fuentes);

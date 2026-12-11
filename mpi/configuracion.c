@@ -29,6 +29,8 @@ static void mostrar_ayuda(const char *programa)
            "  --cada-energia K            imprimir la energía cada K pasos (0 = solo inicio y final)\n"
            "  --guardar-aceleraciones f   aceleraciones del estado inicial, para verificar.py\n"
            "  --guardar-final f           estado final, para verificar.py\n"
+           "  --guardar-trayectoria f     posiciones en cada cuadro, para comun/visualizar.py\n"
+           "  --cada-cuadro K             guardar un cuadro cada K pasos (1)\n"
            "  --distribucion nombre       nombre para el CSV (por defecto, sale del archivo)\n"
            "  --csv archivo               dónde agregar la medición (resultados/mediciones.csv)\n",
            programa);
@@ -83,6 +85,8 @@ Configuracion leer_configuracion(int argc, char **argv, int rango)
         .cada_energia = 0,
         .guardar_aceleraciones = NULL,
         .guardar_final = NULL,
+        .guardar_trayectoria = NULL,
+        .cada_cuadro = 1,
         .csv = "resultados/mediciones.csv",
     };
 
@@ -96,6 +100,8 @@ Configuracion leer_configuracion(int argc, char **argv, int rango)
         {"cada-energia", required_argument, NULL, 'k'},
         {"guardar-aceleraciones", required_argument, NULL, 'a'},
         {"guardar-final", required_argument, NULL, 'f'},
+        {"guardar-trayectoria", required_argument, NULL, 'y'},
+        {"cada-cuadro", required_argument, NULL, 'q'},
         {"distribucion", required_argument, NULL, 'n'},
         {"csv", required_argument, NULL, 'c'},
         {"ayuda", no_argument, NULL, 'h'},
@@ -120,6 +126,8 @@ Configuracion leer_configuracion(int argc, char **argv, int rango)
         case 'k': config.cada_energia = atoi(optarg); break;
         case 'a': config.guardar_aceleraciones = optarg; break;
         case 'f': config.guardar_final = optarg; break;
+        case 'y': config.guardar_trayectoria = optarg; break;
+        case 'q': config.cada_cuadro = atoi(optarg); break;
         case 'n': snprintf(config.distribucion, sizeof config.distribucion, "%s", optarg); break;
         case 'c': config.csv = optarg; break;
         case 'h':
@@ -131,6 +139,7 @@ Configuracion leer_configuracion(int argc, char **argv, int rango)
     }
 
     if (config.entrada == NULL) terminar(rango, 1, "falta --entrada");
+    if (config.cada_cuadro < 1) terminar(rango, 1, "--cada-cuadro debe ser 1 o más");
     if (config.pasos < 0) terminar(rango, 1, "--pasos debe ser 0 o más");
     if (config.dt <= 0.0) terminar(rango, 1, "--dt debe ser positivo");
     if (config.theta < 0.0) terminar(rango, 1, "--theta no puede ser negativo");

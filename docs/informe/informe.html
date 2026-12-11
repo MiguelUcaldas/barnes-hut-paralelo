@@ -5,7 +5,7 @@
 <title>Simulación de N cuerpos con Barnes-Hut en paralelo</title>
 <style>
 @page { size: Letter; margin: 17mm 18mm 17mm; @bottom-center { content: counter(page); font: 9pt Calibri, sans-serif; color: #52514e; } }
-body { font: 10pt/1.36 Calibri, "Segoe UI", sans-serif; color: #111; margin: 0; }
+body { font: 9.8pt/1.29 Calibri, "Segoe UI", sans-serif; color: #111; margin: 0; }
 h1 { font-size: 17pt; margin: 0 0 2pt; line-height: 1.15; }
 .autores { color: #52514e; margin: 0 0 8pt; }
 h2 { font-size: 12.5pt; margin: 11pt 0 3pt; border-bottom: .6pt solid #c3c2b7; padding-bottom: 1pt; break-after: avoid; }
@@ -41,13 +41,15 @@ code { font: 9pt Consolas, monospace; }
 <div><p>Programación Concurrente y Distribuida</p><p>Proyecto final</p><p>Manizales, Caldas</p><p>Diciembre de 2026</p></div>
 </section>
 
-<p>Implementamos Barnes-Hut en C con OpenMP, MPI, Python con <i>multiprocessing</i> y CUDA. Con 200.000 partículas uniformes, el mejor tiempo por paso fue de 386 ms en OpenMP, 666 ms en MPI, 3.961 ms en Python y 9,4 ms en la GPU. Las cuatro versiones pasan la verificación contra la suma directa y la de conservación de la energía. En CPU ninguna llega a acelerar 6 veces, que es el número de núcleos físicos. La fracción secuencial no alcanza a explicarlo: en OpenMP y Python es menor al 3 %. El límite está sobre todo en los recursos que los hilos comparten y, en MPI, además en el costo de intercambiar partes del árbol.</p>
+<p>Implementamos Barnes-Hut en C con OpenMP, MPI, Python con <i>multiprocessing</i> y CUDA. En nuestro equipo principal, un Ryzen de 6 núcleos, y en una GPU T4, con 200.000 partículas uniformes el mejor tiempo por paso fue de 386 ms en OpenMP, 666 ms en MPI, 3.961 ms en Python y 9,4 ms en la GPU. Las cuatro versiones pasan la verificación contra la suma directa y la de conservación de la energía. En el Ryzen ninguna llega a acelerar 6 veces, que es el número de núcleos físicos. La fracción secuencial no alcanza a explicarlo: en OpenMP y Python es menor al 3 %. El límite está sobre todo en los recursos que los hilos comparten y, en MPI, además en el costo de intercambiar partes del árbol.</p>
 
 <h2>1. Diseño de cada versión</h2>
 <p>Todas usan el integrador leapfrog, G = 1, θ = 0,5, ε = 0,01 y Δt = 0,001, y repiten en cada paso: mover las partículas, ordenarlas, construir el árbol y calcular las fuerzas. Comparten la idea central: <b>ordenar las partículas por su código de Morton</b>, que intercala los bits de x, y, z. Con ese orden, las partículas de cualquier celda del octree quedan contiguas en el arreglo. Así, construir el árbol se reduce a cortar rangos; las partículas vecinas en memoria también lo son en el espacio, y un tramo del arreglo es una región compacta que sirve como unidad de reparto. Además, el árbol no se modifica mientras se calculan las fuerzas, y cada partícula escribe solo su propia aceleración: esa fase, la más costosa, no necesita candados.</p>
 
+<p><b>Cúmulos muy pequeños.</b> Un código de 21 bits por eje no distingue partículas separadas por menos de 2<sup>−21</sup> veces el lado del cubo raíz: todas caían en una misma hoja, que se calcula por suma directa. En OpenMP, MPI y Python agregamos un segundo código de 21 bits por eje, que ubica a cada partícula dentro de su celda y permite 42 niveles. Con 100.000 partículas en un cúmulo diminuto, tres pasos en OpenMP bajaron de 18,6 a 0,6 s, y las distribuciones normales tardan lo mismo.</p>
+
 <h3>C con OpenMP</h3>
-<p><b>Construcción paralela.</b> Cada celda con más de 1.024 partículas se construye en una tarea (<code>omp task</code>), y un <code>taskwait</code> espera a los ocho hijos antes de sumar sus masas. Cada tarea escribe en sus propios nodos; lo único compartido es el contador de nodos. Protegerlo con un <code>atomic</code> en cada subdivisión era correcto, pero no escalaba (21 ms con 1 hilo, 16 ms con 12). Ahora cada hilo reserva bloques de 4.096 nodos y la construcción baja de 22 a 8 ms con 8 hilos. Descartamos los candados porque cerca de la raíz todos los hilos compiten por los mismos nodos.</p>
+<p><b>Construcción paralela.</b> Cada celda con más de 1.024 partículas se construye en una tarea (<code>omp task</code>), y un <code>taskwait</code> espera a los ocho hijos antes de sumar sus masas. Cada tarea escribe en sus propios nodos; lo único compartido es el contador de nodos. Protegerlo con un <code>atomic</code> en cada subdivisión era correcto, pero no escalaba (21 ms con 1 hilo, 16 ms con 12). Ahora cada hilo reserva bloques de 4.096 nodos en una sección crítica, a la que entra pocas veces, y la construcción baja de 22 a 8 ms con 8 hilos. Descartamos los candados porque cerca de la raíz todos los hilos compiten por los mismos nodos.</p>
 <p><b>Balance de carga.</b> Una partícula de un cúmulo cuesta más que una aislada. Con la distribución concentrada y 12 hilos, el reparto estático deja al hilo más lento 20 % por encima del promedio. Usamos <code>schedule(dynamic, 64)</code>, que elimina ese desbalance y reduce las fuerzas de 974 a 850 ms.</p>
 
 <h3>MPI</h3>
@@ -86,7 +88,7 @@ code { font: 9pt Consolas, monospace; }
 
 <h2>3. Mediciones</h2>
 <p>CPU: Ryzen 5 5500U, <b>6 núcleos físicos y 12 hilos virtuales</b> (SMT), en WSL2. GPU: Tesla T4 de Colab. Usamos N = 200.000 salvo que se indique otra cosa. Cada dato es la mediana de 3 corridas, de 5 pasos en CPU y 10 en GPU. La aceleración se calcula contra la misma versión con un trabajador.</p>
-<figure><img src="escalado.svg" alt="Aceleración de OpenMP, MPI y Python con 1 a 16 trabajadores">
+<figure><img style="width:74%;margin:0 auto" src="escalado.svg" alt="Aceleración de OpenMP, MPI y Python con 1 a 16 trabajadores">
 <figcaption><b>Figura 1.</b> Aceleración en CPU. El fondo separa los núcleos físicos (hasta 6), los hilos SMT (de 6 a 12) y el uso de más trabajadores que hilos de hardware (más de 12).</figcaption></figure>
 <table>
 <caption><b>Tabla 3.</b> Milisegundos por paso, con la aceleración entre paréntesis. En negrita, el mejor de cada fila.</caption>
@@ -100,6 +102,20 @@ code { font: 9pt Consolas, monospace; }
 </table>
 <p>La <b>eficiencia</b> (aceleración / trabajadores) con la distribución uniforme baja de 78 % con 4 hilos a 55 % con 8 y 44 % con 12 en OpenMP; en MPI, de 57 % a 39 % y 29 %; en Python, de 65 % a 36 % y 25 %.</p>
 
+<h3>Resultados en un segundo equipo</h3>
+<p>Repetimos las pruebas en un Core i5-12500H, con <b>12 núcleos físicos (4 de alto rendimiento y 8 de eficiencia) y 16 hilos de hardware</b>. También son medianas de 3 corridas de 5 pasos, con 200.000 partículas.</p>
+<table>
+<caption><b>Tabla 4.</b> Milisegundos por paso en el Core i5-12500H, con la aceleración entre paréntesis. En negrita, el mejor de cada fila.</caption>
+<tr><th class="i">Versión</th><th>1</th><th>4</th><th>8</th><th>12</th><th>16</th><th>24</th></tr>
+<tr><td class="i">OpenMP, uniforme</td><td>3.338</td><td>956 (3,49)</td><td>581 (5,75)</td><td>530 (6,30)</td><td>525 (6,36)</td><td><b>491 (6,80)</b></td></tr>
+<tr><td class="i">MPI, uniforme</td><td>3.713</td><td>1.403 (2,65)</td><td>898 (4,14)</td><td><b>875 (4,24)</b></td><td>1.078 (3,44)</td><td>1.283 (2,89)</td></tr>
+<tr><td class="i">Python, uniforme</td><td>18.825</td><td>5.889 (3,20)</td><td>4.761 (3,95)</td><td>4.177 (4,51)</td><td><b>4.139 (4,55)</b></td><td>4.223 (4,46)</td></tr>
+<tr><td class="i">OpenMP, concentrada</td><td>5.555</td><td>1.917 (2,90)</td><td>1.245 (4,46)</td><td><b>921 (6,03)</b></td><td>963 (5,77)</td><td>1.049 (5,30)</td></tr>
+<tr><td class="i">MPI, concentrada</td><td>7.512</td><td>2.830 (2,65)</td><td>2.097 (3,58)</td><td><b>1.762 (4,26)</b></td><td>2.401 (3,13)</td><td>2.556 (2,94)</td></tr>
+<tr><td class="i">Python, concentrada</td><td>25.915</td><td>7.809 (3,32)</td><td>6.964 (3,72)</td><td>6.539 (3,96)</td><td><b>6.263 (4,14)</b></td><td>6.299 (4,11)</td></tr>
+</table>
+<p>Con el doble de núcleos físicos, las tres versiones aceleran más que en el Ryzen, y casi toda la mejora llega hasta los 12 trabajadores. De 12 a 16, OpenMP y Python cambian poco, pero MPI tarda entre 23 % y 36 % más. Es coherente con los núcleos desiguales: MPI reparte el costo por igual y espera al proceso más lento, mientras que el reparto dinámico da más trabajo a los hilos rápidos. Los tiempos absolutos no permiten comparar los procesadores: el rendimiento del i5 varió mucho entre sesiones. Con el mismo código, OpenMP con 16 hilos había tardado 210 ms (uniforme) y 404 ms (concentrada), menos de la mitad que aquí. No registramos el modo de energía ni la temperatura, así que el análisis que sigue usa los datos del Ryzen.</p>
+
 <h2>4. Por qué se aplanan las curvas</h2>
 <p><b>Fracción secuencial: no es la causa principal.</b> En OpenMP con un hilo, ordenar, construir e integrar ocupan el 2 % del paso uniforme. Aun si esas fases fueran totalmente secuenciales, la ley de Amdahl permitiría acelerar 9,8 veces con 12 hilos, y medimos 5,28. En Python son el 1,5 %: el límite sería 10,3 y medimos 2,97. Lo que no escala es la propia fase de fuerzas.</p>
 <p><b>Núcleos físicos frente a hilos virtuales.</b> Hasta 6 hilos, cada uno puede usar su propio núcleo. Desde ahí, dos hilos comparten las unidades de cálculo y las cachés de un mismo núcleo, y el segundo solo aprovecha lo que el primero deja libre. Por eso duplicar de 6 a 12 hilos acelera OpenMP 1,40 veces en la distribución uniforme y 1,25 en la concentrada, en lugar de 2. Al pasar de 4 a 8 se mezclan dos núcleos nuevos con dos hilos SMT: OpenMP mejora 1,4 veces, MPI entre 1,24 y 1,38, y Python apenas entre 1,06 y 1,13.</p>
@@ -108,10 +124,10 @@ code { font: 9pt Consolas, monospace; }
 <p><b>Más trabajadores que hilos de hardware.</b> Con 16, el sistema operativo debe turnarlos. MPI es el más afectado (+11 % de tiempo frente a 12): si un proceso pierde su turno, los demás lo esperan en la siguiente operación colectiva. OpenMP casi no cambia (entre −1 % y +4 %), porque con el reparto dinámico los otros hilos toman el trabajo del que se quedó sin turno. Python sube 2 %.</p>
 
 <h2>5. Desglose por fase en la GPU</h2>
-<figure><img src="fases_gpu.svg" alt="Tiempo por fase en la GPU para cuatro tamaños y tres distribuciones">
+<figure><img style="width:84%;margin:0 auto" src="fases_gpu.svg" alt="Tiempo por fase en la GPU para cuatro tamaños y tres distribuciones">
 <figcaption><b>Figura 2.</b> Tiempo por paso en la T4, medido con <code>cudaEvent</code>. Sobre cada barra, el total.</figcaption></figure>
 <table>
-<caption><b>Tabla 4.</b> Milisegundos por fase y por paso en la T4.</caption>
+<caption><b>Tabla 5.</b> Milisegundos por fase y por paso en la T4.</caption>
 <tr><th class="i">Distribución</th><th>N</th><th>Ordenamiento</th><th>Construcción</th><th>Recorrido</th><th>Integración</th><th>Total</th><th>% recorrido</th><th>Interacc. / partícula</th></tr>
 <tr><td class="i">Uniforme</td><td>20.000</td><td>0,19</td><td>1,03</td><td>0,57</td><td>0,03</td><td>1,82</td><td>31 %</td><td>445</td></tr>
 <tr><td class="i">Uniforme</td><td>200.000</td><td>0,69</td><td>1,32</td><td>7,23</td><td>0,13</td><td>9,36</td><td>77 %</td><td>678</td></tr>
